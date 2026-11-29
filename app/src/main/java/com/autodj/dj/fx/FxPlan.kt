@@ -126,6 +126,23 @@ enum class FxType(val label: String) {
     DARBUKA("Darbuka"),
     MIZMAR("Mizmar"),
 
+    // More synthesised hits (see [SfxSynth]).
+    RELOAD("Gun reload"),
+    FIREWORK("Firework"),
+    WHIP("Whip crack"),
+
+    // Kerala and Tamil drums, on the same beat patterns.
+    CHENDA("Chenda"),
+    URUMI("Urumi"),
+
+    // Recorded sounds (CC0, see [SfxSamples]); [FxEvent.p1] picks the take, [FxEvent.p2] = 1 ends it on the event's end.
+    CROWD("Crowd cheer"),
+    SHOUT("Hype shout"),
+    KACHING("Cash register"),
+    SLIDE_WHISTLE("Slide whistle"),
+    WOLF_WHISTLE("Wolf whistle"),
+    CLOWN_HORN("Clown horn"),
+
     ;
 
     val isSfx get() = ordinal >= SIREN.ordinal

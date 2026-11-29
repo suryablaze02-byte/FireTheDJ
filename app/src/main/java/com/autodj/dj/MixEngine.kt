@@ -453,9 +453,9 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     }
 
     /**
-     * Opens the set with [d]: both decks load at their run-up and wait until both are ready, so
-     * they start on the same beat. The pair then plays out as a planned mix: B is the next song,
-     * already in, and takes over when A has filtered out.
+     * Opens the set with [d]: both decks load at their beginnings and wait until both are ready.
+     * A starts; B starts with it, or joins on the beat when A gets there (the mix's exit). The pair
+     * then plays out as a planned mix: B is the next song and takes over when A has filtered out.
      */
     private fun startDouble(d: DoubleStart.Pair) {
         val tr = DoubleStart.plan(d, mode)
@@ -466,7 +466,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         perf = null
         replayState = ReplayState.DONE
         lifted = true
-        a.load(d.a, tr.startSec, 1.0, tr.aPlan)
+        a.load(d.a, d.a.barTime(d.aStartBar), 1.0, tr.aPlan)
         baseSpeedB = tr.speedForB(d.a, d.b, 1.0)
         b.load(d.b, tr.entrySec, baseSpeedB, tr.bPlan)
         next = d.b
@@ -486,12 +486,14 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             while (SystemClock.uptimeMillis() < until && plan === tr && b.track != null &&
                 listOf(a, b).any { it.player.playbackState != Player.STATE_READY }
             ) delay(20)
-            started = true
+            // B joining later is started by tick, like any mix, when A reaches the exit.
+            val together = d.joinBar == d.aStartBar
+            started = together
             doubleJob = null
             // During a call the set is ready but waits, paused, instead of playing over it.
             if (focus.request()) {
                 a.player.play()
-                b.player.play()
+                if (together) b.player.play()
             } else {
                 paused = true
             }
@@ -668,7 +670,9 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                 }
             }
             liftKey(a, posA, p.startSec)
-            if (posA < p.startSec) followPerformanceSpeed(a, posA) else logCrossfade(a, b, p, posA)
+            // While A eases to B's tempo the ramp owns A's speed, not the performance lane.
+            if (posA < p.startSec && posA < (p.aSpeedRamp?.start ?: Double.MAX_VALUE)) followPerformanceSpeed(a, posA)
+            else if (posA >= p.startSec) logCrossfade(a, b, p, posA)
         } else if (aEnded || (ta.musicEndSec < ta.durationSec && posA >= ta.musicEndSec)) {
             // The set's last song is over, or only its talking outro is left.
             stop()
@@ -727,7 +731,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         skipDone = skipAsked
         val nx = next ?: return
         val old = plan
-        if (started || (old != null && posA >= old.startSec)) return
+        if (started || (old != null && (posA >= old.startSec || old.recipe == Recipe.DOUBLE_START))) return
         val bar = ta.barAt(posA)
         val ahead = { j: Int -> ta.barTime(j) - posA >= ta.beatSec }
         val exit = if (skipAsked >= 2) {
@@ -872,7 +876,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         fullSongAsked = false
         val nx = next ?: return
         val old = plan
-        if (started || skipAsked > 0 || (old != null && posA >= old.startSec)) return
+        if (started || skipAsked > 0 || (old != null && (posA >= old.startSec || old.recipe == Recipe.DOUBLE_START))) return
         if (replayState == ReplayState.LOADED || loaded) b.unload()
         if (fullSong) {
             fullSong = false
@@ -1131,9 +1135,8 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         val deck = decks[main]
         deck.setSpeed(baseSpeedB)
         val t = deck.track ?: return
-        // Tempo arc: keep climbing through most of the set, then hold.
-        val heard = t.bpm * deck.speed
-        masterBpm = heard + if (played.size < setSize * ARC_SHARE) arcStep(mode) else 0.0
+        // Every song settles at its own tempo; the next mix eases this one to the song after.
+        masterBpm = t.bpm
         mainEntryBar = p.entryBar
         beginTrack(deck, t, p.entryBar)
         refreshQueue(t)
@@ -1273,18 +1276,16 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    /**
-     * Beat-matched: how much B is stretched ("+1.3%"). Otherwise the two tempos as heard, since
-     * B then plays at its own speed ("128 → 113 BPM"), ramped into for a Loop & ramp.
-     */
+    /** The two tempos as heard ("128 → 113 BPM"): B plays at its own, and A eases or ramps to it. */
     private fun tempoChange(p: Transition, a: TrackInfo, aSpeed: Double, b: TrackInfo): String {
-        if (p.beatmatched) {
-            val pct = (p.speedForB(a, b, aSpeed) - 1) * 100
-            return if (abs(pct) < 0.05) "same tempo" else "${if (pct > 0) "+" else ""}${"%.1f".format(pct)}%"
-        }
         val from = (a.bpm * aSpeed).roundToInt()
-        val to = b.bpm.roundToInt()
-        return if (p.recipe == Recipe.LOOP_RAMP) "ramp $from → $to BPM" else "$from → $to BPM"
+        val to = (b.bpm * p.speedForB(a, b, aSpeed)).roundToInt()
+        if (from == to && p.aSpeedRamp == null) return "same tempo"
+        return when {
+            p.recipe == Recipe.LOOP_RAMP -> "ramp $from → $to BPM"
+            p.aSpeedRamp != null -> "ease $from → ${b.bpm.roundToInt()} BPM"
+            else -> "$from → $to BPM"
+        }
     }
 
     private fun Deck.toState(pos: Double, plan: FxPlan): DeckState? {
@@ -1346,10 +1347,6 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         /** Bars kept clear of the track's own tricks before a mix starts. */
         const val CLEAR_BARS = 8
 
-        /** Master tempo rises this much per track through the first [ARC_SHARE] of the set. */
-        /** Smooth leans on tempo for energy; Trickster on tricks. */
-        fun arcStep(mode: MixMode) = if (mode == MixMode.SMOOTH) 1.0 else 0.6
-        const val ARC_SHARE = 0.7
 
         /** Rack cards in display order, each covering one or more effect types. */
         val RACK = listOf(

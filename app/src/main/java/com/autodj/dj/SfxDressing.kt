@@ -50,19 +50,19 @@ object SfxDressing {
             hits = listOf(listOf(FxType.CRASH, FxType.SUB_DROP), listOf(FxType.CRASH, FxType.DOWNLIFTER), listOf(FxType.CRASH, FxType.IMPACT)),
         ),
         Genres.DNB to Palette(
-            builds = listOf(listOf(FxType.SIREN), listOf(FxType.RISER, FxType.SNARE_ROLL), listOf(FxType.SIREN, FxType.REVERSE_CYMBAL)),
+            builds = listOf(listOf(FxType.SNARE_ROLL), listOf(FxType.RISER, FxType.SNARE_ROLL), listOf(FxType.REVERSE_CYMBAL)),
             hits = listOf(listOf(FxType.HORN, FxType.SUB_DROP), listOf(FxType.SUB_DROP, FxType.IMPACT), listOf(FxType.HORN, FxType.CRASH)),
         ),
         Genres.BASS to Palette(
-            builds = listOf(listOf(FxType.SIREN), listOf(FxType.LASER, FxType.RISER), listOf(FxType.RISER, FxType.REVERSE_CYMBAL)),
+            builds = listOf(listOf(FxType.LASER), listOf(FxType.LASER, FxType.RISER), listOf(FxType.RISER, FxType.REVERSE_CYMBAL)),
             hits = listOf(listOf(FxType.IMPACT, FxType.SUB_DROP), listOf(FxType.GUNSHOT, FxType.SUB_DROP), listOf(FxType.HORN, FxType.IMPACT)),
         ),
         Genres.HIPHOP to Palette(
-            builds = listOf(listOf(FxType.SIREN), listOf(FxType.RISER, FxType.REVERSE_CYMBAL), listOf(FxType.SIREN)),
+            builds = listOf(listOf(FxType.RISER), listOf(FxType.RISER, FxType.REVERSE_CYMBAL), listOf(FxType.REVERSE_CYMBAL)),
             hits = listOf(listOf(FxType.HORN, FxType.IMPACT), listOf(FxType.GUNSHOT, FxType.SUB_DROP), listOf(FxType.HORN, FxType.CRASH)),
         ),
         Genres.LATIN to Palette(
-            builds = listOf(listOf(FxType.SIREN), listOf(FxType.RISER, FxType.REVERSE_CYMBAL), listOf(FxType.WHOOSH)),
+            builds = listOf(listOf(FxType.RISER), listOf(FxType.RISER, FxType.REVERSE_CYMBAL), listOf(FxType.WHOOSH)),
             hits = listOf(listOf(FxType.HORN, FxType.IMPACT), listOf(FxType.HORN, FxType.CRASH), listOf(FxType.IMPACT)),
         ),
         Genres.POP to Palette(
@@ -232,14 +232,14 @@ object SfxDressing {
         }
     }
 
-    /** Roadshow builds: a siren, the region's drum grooving and filling into the hit, or a riser with a fill. */
+    /** Roadshow builds: the nadaswaram, the region's drum grooving and filling into the hit, or a riser with a fill. */
     private fun indianBuild(t: TrackInfo, hit: Double, from: Double, low: Float, top: Float, turn: Int): List<FxEvent> {
         val drum = drum(t, turn)
         val lastBar = hit - t.barSec
         return when (Math.floorMod(turn, 3)) {
-            // Siren over the build, the drum's fill over its last bar.
+            // The nadaswaram over the build (it replaced a siren: too long and grating), the drum's fill over its last bar.
             0 -> listOf(
-                FxEvent(FxType.SIREN, from, lastBar, low, top * 0.8f, p1 = 3f),
+                reed(t, from, lastBar, top * 0.8f),
                 FxEvent(drum, lastBar, hit, top * 0.75f, top, p1 = Drum.FILL),
             )
             // The drum grooves through the build and fills into the hit.

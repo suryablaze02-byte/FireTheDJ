@@ -401,6 +401,8 @@ class FxChain(val sampleRate: Int, private val channels: Int) {
                 val raw = sfx.sample(sfxEvents, t, beat, duck = 1f - SFX_DUCK * exp(-sinceKick / 0.09).toFloat())
                 SFX_CAP * tanh(raw / SFX_CAP) * muteGain
             }
+            // Recorded shouts and cheers stay dry and carry on through a gap, like a DJ on the mic.
+            val recorded = if (sfxEvents.isEmpty()) 0f else sfx.dry
 
             for (c in 0 until channels) {
                 var x = src[c]
@@ -448,7 +450,7 @@ class FxChain(val sampleRate: Int, private val channels: Int) {
                     echoDirty = true
                 }
                 if (revOn) out += reverb.process(x * revSend, c)
-                if (sfxOn) out += effect * SFX_DRY + sfxVerb.process(effect * SFX_SEND, c)
+                if (sfxOn) out += effect * SFX_DRY + sfxVerb.process(effect * SFX_SEND, c) + recorded
                 if (!out.isFinite()) { out = 0f; broken = true }
                 buf[idx + c] = softClip(out)
             }

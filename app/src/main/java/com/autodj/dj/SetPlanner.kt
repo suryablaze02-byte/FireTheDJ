@@ -49,14 +49,14 @@ object SetPlanner {
         val dE = b.loudnessDb - a.loudnessDb
         // Building energy is fine; dropping it suddenly kills a dance floor.
         val energy = if (dE >= 0) dE * 0.3 else -dE * 0.6
-        // Harmonic mixing: keys that sit together on the Camelot wheel (a ±2 st shift allowed).
+        // Harmonic mixing: keys that sit together on the Camelot wheel (songs play in their own keys).
         // Stepping up the wheel into a track that's at least as big lifts the floor, so it's
         // sought out: one step costs less than staying put, two steps (played as a cut) are fine.
-        val (shift, fits) = TransitionPlanner.keyShift(a, 0, b)
+        val fits = TransitionPlanner.keysFit(a, 0, b)
         val key = when (TransitionPlanner.keyLift(a, 0, b)) {
             1 -> -0.6
             2 -> 0.6
-            else -> if (fits) abs(shift) * 0.4 else 2.5
+            else -> if (fits) 0.0 else 2.5
         }
         // A doubted tempo may be far off what it reads (Starboy read 124, plays at 93): a poor
         // tempo match, picked only when nothing better fits.

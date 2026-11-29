@@ -2,7 +2,9 @@ package com.autodj.dj.fx
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
 import org.junit.Test
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.log10
@@ -12,7 +14,39 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 class FxChainTest {
+    companion object {
+        /** The recorded effects, straight from the app's resources (unit tests run in the module folder). */
+        @BeforeClass
+        @JvmStatic
+        fun loadSamples() = SfxSamples.load { File("src/main/res/raw/$it.wav").inputStream() }
+    }
+
     private val sr = 44100
+
+    @Test
+    fun everyRecordedTakeLoads() {
+        for ((type, names) in SfxSamples.NAMES) {
+            val takes = SfxSamples.bank.getValue(type)
+            assertEquals("$type", names.size, takes.size)
+            assertTrue("$type", takes.all { it.size > SfxSamples.RATE / 4 && it.all { s -> abs(s) <= 1f } })
+        }
+    }
+
+    @Test
+    fun anEndAlignedShoutFinishesOnTheOne() {
+        val synth = SfxSynth(sr)
+        val clip = SfxSamples.bank.getValue(FxType.SHOUT)[3]
+        val clipSec = clip.size.toDouble() / SfxSamples.RATE
+        val e = FxEvent(FxType.SHOUT, 1.0, 6.0, p1 = 3f, p2 = 1f)
+        fun energy(from: Double, to: Double): Double {
+            var sum = 0.0
+            var t = from
+            while (t < to) { synth.sample(listOf(e), t, 0.5); sum += synth.dry * synth.dry; t += 1.0 / sr }
+            return sum
+        }
+        assertEquals(0.0, energy(1.0, 6.0 - clipSec - 0.01), 0.0) // silent until the take has to start
+        assertTrue(energy(6.0 - clipSec, 6.0) > 1.0)
+    }
 
     private fun plan(events: List<FxEvent>, gain: List<Ramp> = emptyList(), beatSec: Double = 0.5) =
         FxPlan(beatSec, 0.0, Lane(gain, 1f), Lane(emptyList(), 1f), events)
@@ -195,7 +229,7 @@ class FxChainTest {
         for (type in FxType.entries.filter { it.isSfx }) {
             val p = plan(listOf(FxEvent(type, 0.1, 0.9, 1f, 1f)))
             val out = run(p, FloatArray(sr)) // silent deck
-            assertTrue("$type silent", rms(out, 0.2, 0.8) > 0.02)
+            assertTrue("$type silent", rms(out, 0.1, 0.8) > 0.02) // from the start: a whip crack is over in 50 ms
             assertTrue("$type leaks before", rms(out, 0.0, 0.09) < 1e-4)
             assertTrue("$type clips", out.maxOf { abs(it) } < 1f)
         }

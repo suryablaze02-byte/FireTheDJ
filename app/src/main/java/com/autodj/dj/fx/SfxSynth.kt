@@ -23,7 +23,10 @@ import kotlin.random.Random
  * - **Sub drop:** a long, clean 808-style boom sliding 70 → 30 Hz.
  * - **Downlifter:** noise sweeping down from ~6 kHz and fading: the release after a drop.
  * - **Whoosh:** a noise sweep up and back down, peaking mid-event: a transition swoosh.
- * - **Gunshot:** a crack, a thump and a tail, one every [FxEvent.p1] beats ("pull up").
+ * - **Gunshot:** a crack, a thump and a tail, one every [FxEvent.p1] beats ("pull up"); a quarter beat is a burst.
+ * - **Gun reload:** two metal clacks, the slide pulled back and let go.
+ * - **Firework:** a deep boom, then crackle scattering and dying away.
+ * - **Whip crack:** a sharp high crack with a short hiss.
  *
  * Indian regional sounds, played as patterns on the track's own beat ([Drum] says which part):
  *
@@ -50,6 +53,10 @@ import kotlin.random.Random
  * - **Darbuka** (Arabic goblet drum): the deep "dum" in the middle of the head and the sharp
  *   "tek" on its rim, playing maqsum ("dum-tek, tek, dum, tek").
  * - **Mizmar** (Egyptian wedding reed): the reed voice brighter, climbing the hijaz scale.
+ * - **Chenda** (Kerala temple drum): hard, bright stick cracks, the roll speeding into the bar line.
+ * - **Urumi** (Tamil friction drum): its groan, a tone sliding up as the stick is rubbed, over a low head.
+ *
+ * Recorded effects ([SfxSamples]) are mixed into [dry] instead: they skip the effects reverb and the kick pump.
  *
  * Each effect has its own oscillators and filters, so effects that overlap (a horn on the
  * same beat as an impact) don't garble each other.
@@ -113,11 +120,15 @@ class SfxSynth(sampleRate: Int) {
                 FxType.SHAKER -> 6500.0
                 FxType.CLAPS -> 1200.0
                 FxType.DARBUKA -> 3500.0
+                FxType.CHENDA -> 3500.0
+                FxType.URUMI -> 2000.0
+                FxType.RELOAD -> 2500.0
                 else -> continue
             }
             val q = when (e.type) {
                 FxType.SNARE_ROLL, FxType.SHAKER -> 0.8
-                FxType.DAPPU, FxType.MARFA, FxType.CLAPS, FxType.DARBUKA -> 1.2
+                FxType.DAPPU, FxType.MARFA, FxType.CLAPS, FxType.DARBUKA, FxType.CHENDA -> 1.2
+                FxType.RELOAD -> 2.0
                 FxType.DHOL, FxType.THAVIL -> 1.5
                 FxType.TIMBALES, FxType.COWBELL, FxType.GUIRA -> 1.0
                 FxType.WHISTLE -> 3.0
@@ -134,6 +145,7 @@ class SfxSynth(sampleRate: Int) {
      */
     fun sample(events: List<FxEvent>, t: Double, beatSec: Double, duck: Float = 1f): Float {
         var out = 0.0
+        var rec = 0.0
         for (e in events) {
             // Events are picked per block, so a sample can fall just outside one: silent there.
             if (t < e.start || t >= e.end) continue
@@ -142,6 +154,10 @@ class SfxSynth(sampleRate: Int) {
             val len = e.end - e.start
             val u = (x / len).coerceIn(0.0, 1.0)
             val edge = min(1.0, min(x / 0.01, left / 0.03)) // click-free start and end
+            if (e.type in SfxSamples.NAMES) {
+                rec += e.amount(t) * edge * recorded(e, x, len)
+                continue
+            }
             val v = voice(e.type)
             val pump = duck
             out += GAIN * e.amount(t) * edge * pump * when (e.type) {
@@ -158,14 +174,57 @@ class SfxSynth(sampleRate: Int) {
                 FxType.WHOOSH -> whoosh(v, u)
                 FxType.GUNSHOT -> gunshot(v, x % ((if (e.p1 > 0) e.p1 else 1f) * beatSec))
                 FxType.DAPPU, FxType.MARFA, FxType.DHOL, FxType.THAVIL, FxType.WHISTLE, FxType.TIMBALES, FxType.COWBELL,
-                FxType.GUIRA, FxType.SHAKER, FxType.CLAPS, FxType.DARBUKA -> drum(v, e, x, beatSec)
+                FxType.GUIRA, FxType.SHAKER, FxType.CLAPS, FxType.DARBUKA, FxType.CHENDA, FxType.URUMI -> drum(v, e, x, beatSec)
+                FxType.RELOAD -> reload(v, x)
+                FxType.FIREWORK -> firework(v, x)
+                FxType.WHIP -> whip(v, x)
                 FxType.NADASWARAM -> reed(v, x, left, beatSec, if (e.p1 > 0) e.p1.toDouble() else 330.0, if (e.p2 >= 1f) MINOR else MAJOR)
                 FxType.MIZMAR -> reed(v, x, left, beatSec, if (e.p1 > 0) e.p1.toDouble() else 330.0, HIJAZ)
                 else -> 0.0
             }
         }
+        dry = rec.toFloat()
         return out.toFloat()
     }
+
+    /** The recorded effects at the last [sample] call, kept apart so they stay dry. */
+    var dry = 0f
+        private set
+
+    /** One sample of a recorded take, [x] seconds into its event of length [len]. */
+    private fun recorded(e: FxEvent, x: Double, len: Double): Double {
+        val takes = SfxSamples.bank[e.type]
+        if (takes.isNullOrEmpty()) return 0.0
+        val clip = takes[Math.floorMod(e.p1.toInt(), takes.size)]
+        val clipSec = clip.size.toDouble() / SfxSamples.RATE
+        val pos = (if (e.p2 >= 1f) x - (len - clipSec) else x) * SfxSamples.RATE
+        if (pos < 0 || pos >= clip.size - 1) return 0.0
+        val i = pos.toInt()
+        return clip[i] + (clip[i + 1] - clip[i]) * (pos - i)
+    }
+
+    /** The slide racked back and let go: two clacks 0.16 s apart, metal ringing briefly. */
+    private fun reload(v: Voice, x: Double): Double {
+        var s = 0.0
+        for ((at, vel) in RELOAD_CLACKS) {
+            val d = x - at
+            if (d < 0) continue
+            s += vel * (v.bandPass.process(white(), 0) * 2.5 * exp(-d * 180) + 0.5 * metal(v) * exp(-d * 45) +
+                0.6 * sin(2 * PI * 180 * d) * exp(-d * 40))
+        }
+        return s
+    }
+
+    /** A boom diving 120 -> 35 Hz, then crackle scattering for a couple of seconds. */
+    private fun firework(v: Voice, x: Double): Double {
+        v.phase1 = (v.phase1 + (35 + 85 * exp(-x * 6)) / sr) % 1.0
+        val boom = sin(2 * PI * v.phase1) * exp(-x * 2.5) + white() * exp(-x * 40)
+        if (x > 0.25 && noise.nextFloat() < 70 / sr * exp(-(x - 0.25) * 1.2)) v.gain = 1f else v.gain *= 0.994f
+        return 0.8 * boom + 0.7 * white() * v.gain
+    }
+
+    /** A whip: a sharp, high crack and a short hiss after it. */
+    private fun whip(v: Voice, x: Double): Double = hiss(v, 0.6f) * (1.4 * exp(-x * 90) + 0.3 * exp(-x * 20))
 
     private fun white() = noise.nextFloat() * 2 - 1
 
@@ -344,6 +403,15 @@ class SfxSynth(sampleRate: Int) {
         // On two and four; the fill claps 8ths, then 16ths.
         FxType.CLAPS -> slots(if (fill) "C.C.C.C.CCCCCCCC" else ".C.C", if (fill) 4 else 1)
         // Maqsum; the fill is a tek-ka roll in 16ths, then 32nds.
+        // Chenda melam: 16ths, the fill speeding into 32nds and louder into the bar line.
+        FxType.CHENDA -> if (fill) {
+            (0 until 12).map { Stroke(it / 4.0, 'c', (0.55 + 0.35 * it / 11).toFloat()) } +
+                (0 until 8).map { Stroke(3 + it / 8.0, 'c', 0.85f + 0.04f * it) }
+        } else {
+            slots("C.ccC.ccC.ccC.cc", 4)
+        }
+        // The low head on the beat, groans in between; the fill groans on every 16th.
+        FxType.URUMI -> slots(if (fill) "BuUuBuUuBuUuUUUU" else "B.U.B.u.B.U.B.u.", 4)
         FxType.DARBUKA -> if (fill) {
             (0 until 12).map { Stroke(it / 4.0, if (it % 2 == 0) 'T' else 'k', (0.55 + 0.35 * it / 11).toFloat()) } +
                 (0 until 8).map { Stroke(3 + it / 8.0, if (it % 2 == 0) 'T' else 'k', 0.85f + 0.03f * it) }
@@ -366,6 +434,8 @@ class SfxSynth(sampleRate: Int) {
         FxType.COWBELL -> listOf(Stroke(0.0, 'B', 1.3f))
         FxType.GUIRA, FxType.SHAKER -> listOf(Stroke(0.0, 'L', 1.2f))
         FxType.CLAPS -> listOf(Stroke(0.0, 'C', 1.3f))
+        FxType.CHENDA -> listOf(Stroke(0.0, 'X', 1.3f), Stroke(0.25, 'c', 0.9f), Stroke(0.5, 'X', 1.2f))
+        FxType.URUMI -> listOf(Stroke(0.0, 'B', 1.3f), Stroke(0.0, 'U', 1.3f))
         // "Dum, tek-tek".
         FxType.DARBUKA -> listOf(Stroke(0.0, 'D', 1.3f), Stroke(0.5, 'T', 1f), Stroke(0.75, 'T', 1.1f))
         else -> emptyList()
@@ -448,6 +518,21 @@ class SfxSynth(sampleRate: Int) {
                     tone += vel * (if (s.kind == 'T') 0.55 else 0.35) * membrane(since, 640.0, 590.0, 0.01, 0.035)
                     slap += vel * (if (s.kind == 'T') 0.8 else 0.5) * exp(-since / 0.012)
                 }
+                FxType.CHENDA -> {
+                    tone += vel * (if (s.kind == 'X') 0.8 else 0.5) * membrane(since, 430.0, 390.0, 0.01, if (s.kind == 'X') 0.12 else 0.05)
+                    slap += vel * 0.9 * exp(-since / 0.014)
+                }
+                FxType.URUMI -> if (s.kind == 'B') {
+                    tone += vel * membrane(since, 110.0, 88.0, 0.04, 0.22)
+                } else {
+                    // The groan: a tone sliding up from 160 Hz while the stick is rubbed, then held.
+                    val dur = if (s.kind == 'U') 0.45 else 0.2
+                    val glide = min(since, dur)
+                    val phase = 160 * glide + 270 * glide * glide + (since - glide) * (160 + 540 * glide)
+                    val env = min(1.0, since / 0.03) * exp(-since / (dur * 0.8))
+                    tone += vel * 0.6 * env * tanh(2.0 * sin(2 * PI * phase))
+                    slap += vel * 0.25 * env
+                }
                 else -> Unit
             }
         }
@@ -519,6 +604,7 @@ class SfxSynth(sampleRate: Int) {
     private companion object {
         /** Effects sit roughly level with the music (the deck output is soft-limited). */
         const val GAIN = 1.0
+        val RELOAD_CLACKS = listOf(0.0 to 0.8, 0.16 to 1.0)
 
         val METAL_HZ = doubleArrayOf(3170.0, 4230.0, 5410.0, 6870.0, 8190.0)
 

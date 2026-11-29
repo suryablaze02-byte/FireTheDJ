@@ -95,33 +95,27 @@ class DoubleStartTest {
     }
 
     @Test
-    fun tricksterWeavesBOutAndBackInOnTheBar() {
+    fun tricksterNeverWeavesBOut() {
         val a = track("a", 124.0)
         val b = track("b", 124.0)
-        val smooth = DoubleStart.plan(DoubleStart.pair(a, b)!!, MixMode.SMOOTH)
         val trick = DoubleStart.plan(DoubleStart.pair(a, b)!!, MixMode.TRICKSTER)
-        val mid = b.barSec / 2
-        // Bar 4 of every 4 (bars 3, 7, … counting from 0) B is out, and back on the next downbeat.
-        for (k in listOf(3, 7, 11, 23)) {
-            assertEquals("bar $k", 0f, trick.bPlan.gain.at(b.barTime(k) + mid), 1e-6f)
-            assertEquals("bar ${k + 1}", 1f, trick.bPlan.gain.at(b.barTime(k + 1) + mid), 1e-6f)
-            assertEquals("smooth bar $k", 1f, smooth.bPlan.gain.at(b.barTime(k) + mid), 1e-6f)
-        }
-        // The riser bars before the drop stay in.
-        for (k in 28 until 32) assertEquals("bar $k", 1f, trick.bPlan.gain.at(b.barTime(k) + mid), 1e-6f)
+        for (k in 0 until 32) assertEquals("bar $k", 1f, trick.bPlan.gain.at(b.barTime(k) + b.barSec / 2), 1e-6f)
     }
 
     @Test
-    fun aShorterRunUpStillStartsTogetherOnAPhrase() {
+    fun bothStartFromTheBeginningAndTheShorterRunUpJoinsLater() {
         val a = track("a", 124.0, runUp = 40)
         val b = track("b", 124.0, runUp = 24)
+        assertNull("the longer run-up has to go first", DoubleStart.pair(b, a))
         val p = DoubleStart.pair(a, b)!!
-        // Three phrases is all B has, so A starts three phrases before its own drop.
-        assertEquals(40, p.aDropBar)
-        assertEquals(24, p.bDropBar)
-        assertEquals(16, p.aStartBar)
+        assertEquals(0, p.aStartBar)
         assertEquals(0, p.bStartBar)
-        assertTrue(a.isPhraseStart(p.aStartBar))
+        // B joins 16 bars in, so its 24-bar run-up ends on A's drop.
+        assertEquals(16, p.joinBar)
+        val t = DoubleStart.plan(p, MixMode.SMOOTH)
+        assertEquals(a.barTime(16), t.exitSec, 1e-9)
+        assertEquals(b.barTime(0), t.entrySec, 1e-9)
+        assertEquals(b.barTime(24), t.entrySec + (a.barTime(40) - t.exitSec) * b.beatSec / a.beatSec, 1e-9)
     }
 
     @Test

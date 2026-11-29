@@ -198,24 +198,27 @@ class PlannerTest {
 
     @Test
     fun vocalSwapNeedsMatchingKeys() {
-        // C major (8B) into F♯ minor (11A): no shift within ±2 st brings it next to C.
+        // C major (8B) into F♯ minor (11A): far apart on the wheel.
         val a = track("a", 124.0, keyConfidence = 0.8f)
         val b = track("b", 124.0, vocalBars = 16 until 48, keyPc = 6, keyMinor = true, keyConfidence = 0.8f)
-        assertFalse(TransitionPlanner.keyShift(a, 0, b).second)
+        assertFalse(TransitionPlanner.keysFit(a, 0, b))
         val t = TransitionPlanner.plan(a, 0, 10.0, b)
         assertNotEquals(Recipe.VOCAL_SWAP, t.recipe)
     }
 
     @Test
-    fun incomingTrackIsPitchedIntoKey() {
-        // D major (10B) next to C major (8B): two steps apart, so B drops 2 semitones to C.
+    fun incomingTrackKeepsItsOwnKeyAndTempo() {
+        // D major (10B) after C major (8B): two steps apart, so they don't fit, and B is not re-pitched.
         val a = track("a", 124.0, keyConfidence = 0.8f)
-        val b = track("b", 124.0, keyPc = 2, keyConfidence = 0.8f)
-        assertEquals(-2 to true, TransitionPlanner.keyShift(a, 0, b))
+        val b = track("b", 120.0, keyPc = 2, keyConfidence = 0.8f)
+        assertFalse(TransitionPlanner.keysFit(a, 0, b))
         val t = TransitionPlanner.plan(a, 0, 10.0, b, forced = Recipe.BASS_SWAP_BLEND)
-        assertEquals(-2, t.bPitchSemis)
-        // A cut has no overlap to clash, so no shift.
-        assertEquals(0, TransitionPlanner.plan(a, 0, 10.0, b, forced = Recipe.ECHO_OUT).bPitchSemis)
+        assertEquals(0, t.bPitchSemis)
+        // A eases down to B's 120 BPM before the move, so B plays at its own speed.
+        val ramp = t.aSpeedRamp!!
+        assertEquals(t.startSec, ramp.end, 1e-6)
+        assertEquals(120.0 / 124.0, ramp.to.toDouble(), 1e-4)
+        assertEquals(1.0, t.speedForB(a, b, ramp.to.toDouble()), 1e-4)
     }
 
     @Test
@@ -267,7 +270,8 @@ class PlannerTest {
         assertTrue(p.events.filter { it.type == FxType.SCRATCH }.all { rap.vocalIn(rap.barAt(it.start + 0.01), rap.barAt(it.start + 0.01) + 1) < 0.5 })
         // Every fill ends on a phrase boundary (the horn starts on one).
         for (f in fills) {
-            val edge = if (f.label in setOf("Air horn", "Crash", "Gunshot")) f.startSec else f.endSec
+            val onTheOne = setOf("Air horn", "Crash", "Gunshot", "Whip crack", "Clown horn", "Crowd cheer", "Firework", "Ka-ching", "Wolf whistle")
+            val edge = if (f.label.removeSuffix(" + hit") in onTheOne) f.startSec else f.endSec
             assertTrue(rap.isPhraseStart(rap.barAt(edge + 0.01)))
         }
     }
@@ -497,7 +501,7 @@ class PlannerTest {
         assertEquals(3, dressings.toSet().size)
         val rap = track("r", 92.0, Genres.HIPHOP)
         val rapTypes = (0 until 3).flatMap { SfxDressing.build(rap, 80, 4, it) + SfxDressing.hit(rap, 80, it) }.map { it.type }.toSet()
-        assertTrue(FxType.SIREN in rapTypes && FxType.HORN in rapTypes && FxType.GUNSHOT in rapTypes)
+        assertTrue(FxType.SIREN !in rapTypes && FxType.HORN in rapTypes && FxType.GUNSHOT in rapTypes)
         // Every build ends on the hit, every hit starts on it.
         for (turn in 0 until 3) {
             assertTrue(SfxDressing.build(t, 80, 8, turn).all { it.end == t.barTime(80) })
@@ -1104,7 +1108,7 @@ class PlannerTest {
         // C major into F# minor, both singing from start to end: any overlap would sing out of tune.
         val a = track("a", 124.0, keyConfidence = 0.8f, vocalBars = 0 until 112)
         val b = track("b", 124.0, keyPc = 6, keyMinor = true, keyConfidence = 0.8f, vocalBars = 0 until 112)
-        assertFalse(TransitionPlanner.keyShift(a, 0, b).second)
+        assertFalse(TransitionPlanner.keysFit(a, 0, b))
         repeat(10) { seed ->
             val t = TransitionPlanner.plan(a, 0, 10.0, b, random = Random(seed))
             assertTrue("seed $seed: ${t.recipe}", t.recipe.cut)

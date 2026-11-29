@@ -12,25 +12,22 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /**
- * The Double start, a set opener: two songs at the same tempo start together, timed so their
- * drops land on the same beat (a double drop). Until the drop both play at full level, B with no
- * bass and no vocal (in Trickster B cuts out and back in on the bar); on the drop the bass swaps to B; 16 bars on, A's vocal is long
- * gone and A filters out over 8 bars. B is then the set's second song, and the set carries on.
+ * The Double start, a set opener: two songs at the same tempo, each from its own beginning, timed
+ * so their drops land on the same beat (a double drop). The song with the longer run-up (A) starts
+ * first and B joins on its first beat; from then both play at full level, B with no bass and no
+ * vocal. On the drop the bass swaps to B; 16 bars on, A's vocal is long gone and A filters out over
+ * 8 bars. B is then the set's second song, and the set carries on.
  */
 object DoubleStart {
     /** The two tempos may differ by this much at most, so nothing is audibly stretched. */
     const val MAX_TEMPO_GAP = 0.003
 
-    /** Phrases (8 bars) of run-up both songs play together before the drop: at least 2, at most 4. */
+    /** Phrases (8 bars) of run-up both songs play together before the drop, at least. */
     const val MIN_PHRASES = 2
-    const val MAX_PHRASES = 4
 
     /** Bars both drops play together, then the bars A takes to filter out. */
     const val RIDE_BARS = 16
     const val OUT_BARS = 8
-
-    /** Trickster: B drops out for the last bar of every 4 in the run-up, then comes straight back. */
-    const val WEAVE_BARS = 4
 
     /** Trickster: a riser and a filter sweep on B over this many bars before the drop. */
     const val TRICK_RISE_BARS = 4
@@ -38,6 +35,9 @@ object DoubleStart {
     /** A pair that can open together: where each starts, and the bar each one drops on. */
     class Pair(val a: TrackInfo, val b: TrackInfo, val aStartBar: Int, val bStartBar: Int, val aDropBar: Int, val bDropBar: Int) {
         val runUpBars get() = aDropBar - aStartBar
+
+        /** A's bar where B joins: B's whole run-up before the drop. */
+        val joinBar get() = aDropBar - (bDropBar - bStartBar)
     }
 
     /**
@@ -61,11 +61,11 @@ object DoubleStart {
         val dA = firstDrop(a)
         val dB = firstDrop(b)
         if (dA < 0 || dB < 0) return "no clear drop"
-        // Whole phrases back from each drop, as far as both songs' music allows.
-        val phrases = minOf((dA - a.musicStartBar) / 8, (dB - b.musicStartBar) / 8, MAX_PHRASES)
-        if (phrases < MIN_PHRASES) return "run-up too short"
-        val aStart = dA - phrases * 8
-        val bStart = dB - phrases * 8
+        // Both from the beginning: A has the longer run-up (find tries both orders), B joins later.
+        val aStart = a.musicStartBar
+        val bStart = b.musicStartBar
+        if (dB - bStart < MIN_PHRASES * 8) return "run-up too short"
+        if (dA - aStart < dB - bStart) return "B's run-up is longer"
         // A must last through the ride and its filter out; B must have a song left after it.
         if (dA + RIDE_BARS + OUT_BARS > minOf(a.outroStartBar, a.musicEndBar)) return "A ends too soon"
         if (dB + RIDE_BARS + OUT_BARS + 16 > b.musicEndBar) return "B ends too soon"
@@ -111,7 +111,8 @@ object DoubleStart {
         val b = p.b
         val bar = a.barSec
         val beat = a.beatSec
-        val t0 = a.barTime(p.aStartBar)
+        // A plays alone from its first beat; the mix proper starts when B joins.
+        val t0 = a.barTime(p.joinBar)
         val drop = a.barTime(p.aDropBar)
         val rideEnd = drop + RIDE_BARS * bar
         val end = rideEnd + OUT_BARS * bar
@@ -135,21 +136,8 @@ object DoubleStart {
         )
         val trick = mode == MixMode.TRICKSTER
         val rise = drop - TRICK_RISE_BARS * bar
-        // Both play at full level from the first beat. Trickster weaves B out and back in, one bar
-        // in every four, until the riser takes it into the drop.
-        val bGain = buildList {
-            add(Ramp(entry, entry + click, 0f, 1f))
-            if (trick) {
-                var k = WEAVE_BARS - 1
-                while (k < p.runUpBars - TRICK_RISE_BARS) {
-                    val out = toB(t0 + k * bar)
-                    val back = toB(t0 + (k + 1) * bar)
-                    add(Ramp(out, out + click, 1f, 0f))
-                    add(Ramp(back, back + click, 0f, 1f))
-                    k += WEAVE_BARS
-                }
-            }
-        }
+        // Both play at full level from B's first beat to the drop: no weaving here.
+        val bGain = listOf(Ramp(entry, entry + click, 0f, 1f))
         val bEvents = buildList {
             add(FxEvent(FxType.VOCAL_CUT, entry, toB(drop - beat), 1f, 1f))
             add(FxEvent(FxType.VOCAL_CUT, toB(drop - beat), toB(drop), 1f, 0f))
@@ -167,7 +155,7 @@ object DoubleStart {
         return Transition(
             recipe = Recipe.DOUBLE_START,
             startSec = t0,
-            exitBar = p.aStartBar,
+            exitBar = p.joinBar,
             exitSec = t0,
             endSec = end,
             // B is the main song from here: its own tricks are planned from where it is at the swap.

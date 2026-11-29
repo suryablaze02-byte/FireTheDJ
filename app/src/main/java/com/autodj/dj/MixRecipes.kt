@@ -249,8 +249,8 @@ object DecisionEngine {
         val rampTo = 1 / speed
         base[Recipe.LOOP_RAMP] = when {
             beatmatched || abs(rampTo - 1) > TransitionPlanner.MAX_RAMP -> Double.NEGATIVE_INFINITY
-            rampTo > 1 -> 2.8 // speeding a loop up sounds like a build
-            else -> 1.6 // slowing down works but feels heavier
+            // The new song keeps its tempo: the old one's loop speeds up like a build, or winds down to it.
+            else -> 2.8
         }
         base[Recipe.VOCAL_SWAP] = when {
             !beatmatched || !keysFit -> Double.NEGATIVE_INFINITY // two vocals must share tempo and key

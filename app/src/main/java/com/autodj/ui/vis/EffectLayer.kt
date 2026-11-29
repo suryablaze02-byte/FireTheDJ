@@ -206,7 +206,7 @@ class EffectLayer {
 
     companion object {
         private val BUILDS = setOf(FxType.RISER, FxType.SNARE_ROLL, FxType.REVERSE_CYMBAL)
-        private val HOT = setOf(FxType.IMPACT, FxType.SUB_DROP, FxType.HORN, FxType.CRASH, FxType.GUNSHOT, FxType.DAPPU, FxType.MARFA, FxType.DHOL, FxType.THAVIL, FxType.TIMBALES, FxType.DARBUKA)
+        private val HOT = setOf(FxType.IMPACT, FxType.SUB_DROP, FxType.HORN, FxType.CRASH, FxType.GUNSHOT, FxType.DAPPU, FxType.MARFA, FxType.DHOL, FxType.THAVIL, FxType.TIMBALES, FxType.DARBUKA, FxType.FIREWORK, FxType.RELOAD, FxType.CHENDA, FxType.URUMI)
         private val SIREN_RED = Color(0xFFFF2D4A)
         private val SIREN_BLUE = Color(0xFF2D6BFF)
         private val LASER_GREEN = Color(0xFF3DFF6E)
@@ -281,6 +281,17 @@ class EffectLayer {
             FxType.CLAPS -> "CLAPS"
             FxType.DARBUKA -> "DARBUKA"
             FxType.MIZMAR -> "MIZMAR"
+            FxType.RELOAD -> "RELOAD"
+            FxType.FIREWORK -> "FIREWORKS"
+            FxType.WHIP -> "WHIP"
+            FxType.CHENDA -> "CHENDA"
+            FxType.URUMI -> "URUMI"
+            FxType.CROWD -> "MAKE NOISE"
+            FxType.SHOUT -> "HANDS UP"
+            FxType.KACHING -> "KA-CHING"
+            FxType.SLIDE_WHISTLE -> "WHEEE"
+            FxType.WOLF_WHISTLE -> "WOLF WHISTLE"
+            FxType.CLOWN_HORN -> "HONK HONK"
         }
     }
 }

@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -254,6 +257,8 @@ fun NowPlayingScreen(
         }
     }
 
+    var queueOpen by remember { mutableStateOf(false) }
+    if (queueOpen) QueueSheet(state, artwork) { queueOpen = false }
     if (tablet) {
         Column(Modifier.fillMaxSize().padding(start = 36.dp, end = 36.dp, top = 16.dp, bottom = 12.dp + LocalTabBarInset.current)) {
             header()
@@ -266,7 +271,7 @@ fun NowPlayingScreen(
                     controls()
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    UpNext(state, artwork, Modifier)
+                    UpNext(state, artwork, Modifier) { queueOpen = true }
                     ComingUp(state, artwork, 3)
                     SetProgress(state, compact = true)
                 }
@@ -282,7 +287,7 @@ fun NowPlayingScreen(
             info()
             progress()
             controls()
-            UpNext(state, artwork, Modifier.padding(top = 10.dp))
+            UpNext(state, artwork, Modifier.padding(top = 10.dp)) { queueOpen = true }
         }
     }
 }
@@ -363,13 +368,8 @@ private fun DoubleWaves(
                             val h = amp * size.height * 0.9f
                             val x = mid + ((k - at) * beatW).toFloat()
                             val beforeDrop = k < dropHere
-                            // Bars from the drop (negative before it). B plays at full level all along;
-                            // in Trickster it cuts out one bar in four, up to the riser (see DoubleStart).
-                            val fromDrop = kotlin.math.floor((k - dropHere + 0.5) / 4).toInt()
-                            val weavedOut = weave && fromDrop.mod(DoubleStart.WEAVE_BARS) == DoubleStart.WEAVE_BARS - 1 &&
-                                fromDrop < -DoubleStart.TRICK_RISE_BARS
+                            // B plays at full level all along; A fades back after the drop.
                             val alpha = when {
-                                lane == 1 && weavedOut -> 0.3f
                                 lane == 0 && !beforeDrop -> 0.45f
                                 else -> 1f
                             }
@@ -436,12 +436,13 @@ private fun DoubleLanes(state: EngineState, positionSec: Double, dropped: Boolea
     }
 }
 
-/** The next track and the transition FireTheDJ has planned; opens the mixing view. */
+/** The next track and the transition FireTheDJ has planned; a tap opens the queue. */
 @Composable
-private fun UpNext(state: EngineState, artwork: Map<String, String>, modifier: Modifier) {
+private fun UpNext(state: EngineState, artwork: Map<String, String>, modifier: Modifier, onOpenQueue: () -> Unit) {
     val next = state.next
     Row(
         modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClickLabel = "Open the queue", onClick = onOpenQueue)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -484,6 +485,74 @@ private fun UpNext(state: EngineState, artwork: Map<String, String>, modifier: M
                 color = Glass.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/**
+ * The set as it stands: the song playing, the next one and its mix, the planned order (which
+ * can change as FireTheDJ re-picks after each mix) and what already played. It shows, it doesn't edit.
+ */
+@Composable
+private fun QueueSheet(state: EngineState, artwork: Map<String, String>, onClose: () -> Unit) {
+    val set = state.set
+    val now = state.current?.positionSec ?: 0.0
+    val left = (set.drop(state.index).sumOf { it.durationSec } - now).coerceAtLeast(0.0)
+    GlassSheet(onClose) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(state.crate ?: "Your set", color = Glass.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (set.isNotEmpty()) Text("song ${state.index + 1} of ${set.size} · ${(left / 60).roundToInt()} min left", color = Glass.Muted, fontSize = 13.sp)
+        }
+        val current = set.getOrNull(state.index)
+        val next = state.next ?: set.getOrNull(state.index + 1)
+        val planned = set.drop(state.index + 1).filter { it !== next }
+        val played = set.take(state.index).reversed()
+        LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (current != null) {
+                item { QueueLabel("Now playing") }
+                item { QueueRow(current, artwork, Glass.Ember.copy(alpha = 0.16f), Glass.Ember.copy(alpha = 0.5f)) }
+            }
+            if (next != null) {
+                val mix = state.recipe?.let { r -> " · $r" + state.secondsToMix?.let { " in ${formatTime(it)}" }.orEmpty() }.orEmpty()
+                item { QueueLabel("Up next$mix") }
+                item { QueueRow(next, artwork, Glass.Fill, null, state.tempoChange) }
+            }
+            if (planned.isNotEmpty()) item { QueueLabel("Planned order · may change") }
+            itemsIndexed(planned, key = { i, t -> "p$i${t.uri}" }) { _, t -> QueueRow(t, artwork) }
+            if (played.isNotEmpty()) item { QueueLabel("Played") }
+            itemsIndexed(played, key = { i, t -> "d$i${t.uri}" }) { _, t -> QueueRow(t, artwork, dim = true) }
+        }
+    }
+}
+
+@Composable
+private fun QueueLabel(text: String) =
+    Text(text.uppercase(), color = Glass.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
+
+@Composable
+private fun QueueRow(
+    t: com.autodj.model.TrackInfo,
+    artwork: Map<String, String>,
+    fill: Color = Color.Transparent,
+    edge: Color? = null,
+    extra: String? = null,
+    dim: Boolean = false,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.fillMaxWidth().alpha(if (dim) 0.45f else 1f).clip(shape).background(fill)
+            .then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Artwork(artwork[t.uri], t.uri, t.title, Modifier.size(40.dp), RoundedCornerShape(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(displayTitle(t.title), color = Glass.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(t.artist.ifBlank { null }, extra).joinToString(" · "), color = Glass.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(formatTime(t.durationSec), color = Glass.Muted, fontSize = 12.sp)
     }
 }
 

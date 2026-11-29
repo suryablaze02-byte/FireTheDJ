@@ -107,6 +107,26 @@ object Performer {
         DARBUKA("Darbuka roll", true),
         MIZMAR("Mizmar", true),
 
+        /** Eight shots in 16ths into the phrase: the rapid-fire burst. */
+        BURST("Gun burst", true),
+
+        /** The slide racked a beat early, one shot on the one. */
+        RELOAD("Reload + shot", true),
+        FIREWORK("Firework", true),
+        WHIP("Whip crack", true),
+        CHENDA("Chenda roll", true),
+        URUMI("Urumi groan", true),
+
+        // Recorded sounds (SfxSamples).
+        CROWD("Crowd cheer", true),
+
+        /** A screamed hype line ending on the one: only where nobody is singing. */
+        SHOUT("Hype shout", false),
+        KACHING("Ka-ching", true),
+        SLIDE("Slide whistle", true),
+        WOLF("Wolf whistle", true),
+        CLOWN("Clown horn", true),
+
         // Effect combos: several effects at once, each one a recognisable DJ move.
 
         /** Riser, phaser and reverb swelling together into the phrase: the classic build. */
@@ -123,7 +143,8 @@ object Performer {
     }
 
     private val SOUTH_FILLS = listOf(
-        Fill.DAPPU, Fill.HORN, Fill.ECHO_THROW, Fill.MARFA, Fill.REED, Fill.SIREN, Fill.DAPPU, Fill.WHISTLE, Fill.ROLL, Fill.THAVIL, Fill.ECHO_THROW,
+        Fill.DAPPU, Fill.HORN, Fill.CHENDA, Fill.ECHO_THROW, Fill.MARFA, Fill.WOLF, Fill.REED, Fill.BURST, Fill.DAPPU, Fill.URUMI,
+        Fill.WHISTLE, Fill.CROWD, Fill.ROLL, Fill.THAVIL, Fill.FIREWORK, Fill.ECHO_THROW,
     )
 
     /** Latin and Arabic sounds: they take every other turn from the genre's own tricks (see [regionalFills]). */
@@ -137,10 +158,11 @@ object Performer {
     private fun regionalFills(sounds: List<Fill>, genre: List<Fill>): List<Fill> =
         (0 until 2 * maxOf(sounds.size, genre.size)).map { i -> if (i % 2 == 0) sounds[i / 2 % sounds.size] else genre[i / 2 % genre.size] }
     private val NORTH_FILLS = listOf(
-        Fill.DHOL, Fill.HORN, Fill.ECHO_THROW, Fill.SIREN, Fill.DHOL, Fill.ROLL, Fill.BRAKE, Fill.GUNSHOT, Fill.ECHO_THROW,
+        Fill.DHOL, Fill.HORN, Fill.SHOUT, Fill.ECHO_THROW, Fill.DHOL, Fill.FIREWORK, Fill.ROLL, Fill.BRAKE, Fill.GUNSHOT, Fill.CROWD,
+        Fill.ECHO_THROW,
     )
     private val INDIAN_FILLS = listOf(
-        Fill.DAPPU, Fill.HORN, Fill.DHOL, Fill.ECHO_THROW, Fill.MARFA, Fill.REED, Fill.SIREN, Fill.ROLL,
+        Fill.DAPPU, Fill.HORN, Fill.DHOL, Fill.CROWD, Fill.ECHO_THROW, Fill.CHENDA, Fill.MARFA, Fill.FIREWORK, Fill.REED, Fill.ROLL,
     )
 
     /** Styles where pulling a drop back up is part of the culture. */
@@ -153,18 +175,30 @@ object Performer {
      */
     private val FILLS: Map<String, List<Fill>> = mapOf(
         Genres.HIPHOP to listOf(
-            Fill.SCRATCH, Fill.ECHO_THROW, Fill.HORN, Fill.HALF_TIME, Fill.BRAKE, Fill.SCRATCH, Fill.GUNSHOT, Fill.SPINBACK, Fill.WHOOSH, Fill.ECHO_THROW, Fill.LASER,
+            Fill.SCRATCH, Fill.SHOUT, Fill.ECHO_THROW, Fill.HORN, Fill.KACHING, Fill.HALF_TIME, Fill.BRAKE, Fill.BURST, Fill.SCRATCH, Fill.CROWD,
+            Fill.GUNSHOT, Fill.SPINBACK, Fill.RELOAD, Fill.WHOOSH, Fill.WOLF, Fill.ECHO_THROW, Fill.LASER,
         ),
         Genres.HOUSE to listOf(
-            Fill.ROLL, Fill.ECHO_THROW, Fill.MID_KILL, Fill.SWIRL, Fill.WHOOSH, Fill.HALF_TIME, Fill.CRASH, Fill.RISER_SWELL, Fill.GATE, Fill.MUFFLE,
-            Fill.ROLL, Fill.ECHO_THROW,
+            Fill.ROLL, Fill.ECHO_THROW, Fill.MID_KILL, Fill.SHOUT, Fill.SWIRL, Fill.WHOOSH, Fill.HALF_TIME, Fill.CRASH, Fill.CROWD, Fill.RISER_SWELL,
+            Fill.GATE, Fill.MUFFLE, Fill.ROLL, Fill.ECHO_THROW,
         ),
         Genres.TECHNO to listOf(Fill.GATE, Fill.MID_KILL, Fill.ROLL, Fill.CHAOS, Fill.ECHO_THROW, Fill.MUFFLE, Fill.SWIRL, Fill.ROLL, Fill.GATE),
-        Genres.TRANCE to listOf(Fill.ROLL, Fill.RISER_SWELL, Fill.WHOOSH, Fill.MUFFLE, Fill.SWIRL, Fill.CRASH, Fill.ECHO_THROW, Fill.GATE),
-        Genres.DNB to listOf(Fill.ROLL, Fill.HALF_TIME, Fill.CHAOS, Fill.ECHO_THROW, Fill.HORN, Fill.SPINBACK, Fill.LASER),
-        Genres.BASS to listOf(Fill.LASER, Fill.HALF_TIME, Fill.CHAOS, Fill.ROLL, Fill.GUNSHOT, Fill.SPINBACK, Fill.ECHO_THROW, Fill.HORN),
-        Genres.LATIN to listOf(Fill.HORN, Fill.AFRO_ECHO, Fill.ECHO_THROW, Fill.ROLL, Fill.RISER_SWELL, Fill.MUFFLE, Fill.WHOOSH, Fill.SPINBACK),
-        Genres.POP to listOf(Fill.ROLL, Fill.ECHO_THROW, Fill.MUFFLE, Fill.RISER_SWELL, Fill.WHOOSH, Fill.CRASH, Fill.GATE),
+        Genres.TRANCE to listOf(Fill.ROLL, Fill.RISER_SWELL, Fill.CROWD, Fill.WHOOSH, Fill.MUFFLE, Fill.SWIRL, Fill.CRASH, Fill.ECHO_THROW, Fill.GATE),
+        Genres.DNB to listOf(
+            Fill.ROLL, Fill.SHOUT, Fill.HALF_TIME, Fill.CHAOS, Fill.BURST, Fill.ECHO_THROW, Fill.HORN, Fill.SPINBACK, Fill.CROWD, Fill.LASER,
+        ),
+        Genres.BASS to listOf(
+            Fill.LASER, Fill.SHOUT, Fill.HALF_TIME, Fill.BURST, Fill.CHAOS, Fill.ROLL, Fill.GUNSHOT, Fill.CROWD, Fill.SPINBACK, Fill.RELOAD,
+            Fill.ECHO_THROW, Fill.HORN,
+        ),
+        Genres.LATIN to listOf(
+            Fill.HORN, Fill.SHOUT, Fill.AFRO_ECHO, Fill.WHIP, Fill.ECHO_THROW, Fill.ROLL, Fill.CROWD, Fill.RISER_SWELL, Fill.MUFFLE, Fill.WOLF,
+            Fill.WHOOSH, Fill.SPINBACK,
+        ),
+        Genres.POP to listOf(
+            Fill.ROLL, Fill.SHOUT, Fill.ECHO_THROW, Fill.SLIDE, Fill.MUFFLE, Fill.CROWD, Fill.RISER_SWELL, Fill.CLOWN, Fill.WHOOSH, Fill.CRASH,
+            Fill.KACHING, Fill.GATE,
+        ),
         Genres.CHILL to listOf(Fill.ECHO_THROW),
         Genres.ROCK to listOf(Fill.ECHO_THROW, Fill.CRASH, Fill.BRAKE),
     )
@@ -186,6 +220,12 @@ object Performer {
 
     /** Lyrics without word timing give each word about this long, so a slow song's limit must let it through. */
     private const val ESTIMATED_WORD_SEC = 0.55
+
+    /** A recorded take for the phrase ending at [pe]: the beat count, so takes rotate through a set. */
+    private fun take(pe: Double, beat: Double) = Math.round(pe / beat).toFloat()
+
+    /** Room for the slide whistle's climb (its take is 1.2 s) ending on the one. */
+    private const val SLIDE_SEC = 1.3
 
     /** How far a drop's roll climbs, semitones (a fifth). */
     private const val RISE_SEMIS = 7f
@@ -395,7 +435,13 @@ object Performer {
             }
             val (from, to) = when (fill) {
                 Fill.HORN, Fill.CRASH, Fill.REED, Fill.MIZMAR -> pe to pe + bar
-                Fill.GUNSHOT -> pe to pe + 2 * beat
+                Fill.GUNSHOT, Fill.WHIP, Fill.CLOWN -> pe to pe + 2 * beat
+                Fill.BURST -> pe - 2 * beat to pe
+                Fill.RELOAD -> pe - beat to pe
+                Fill.SHOUT -> pe - 2 * bar to pe
+                Fill.SLIDE -> pe - SLIDE_SEC to pe
+                Fill.CROWD, Fill.FIREWORK, Fill.KACHING, Fill.WOLF -> pe to pe + bar
+                Fill.CHENDA, Fill.URUMI -> pe - bar to pe + 3 * beat
                 Fill.WHOOSH -> pe - 2 * beat to pe
                 Fill.LASER, Fill.RISER_SWELL -> pe - 2 * bar to pe
                 Fill.ROLL -> pe - bar * rollBeat(t) / beat to pe
@@ -531,6 +577,22 @@ object Performer {
         Fill.GUIRA -> listOf(FxEvent(FxType.GUIRA, pe - bar, pe, level * 0.6f, level * 0.8f, p1 = Drum.FILL))
         Fill.SHAKER -> listOf(FxEvent(FxType.SHAKER, pe - bar, pe, level * 0.6f, level * 0.8f, p1 = Drum.FILL))
         Fill.MIZMAR -> listOf(SfxDressing.mizmar(t, pe, pe + bar, level * 0.8f))
+        Fill.BURST -> listOf(FxEvent(FxType.GUNSHOT, pe - 2 * beat, pe, level * 0.6f, level * 0.8f, p1 = 0.25f))
+        Fill.RELOAD -> listOf(
+            FxEvent(FxType.RELOAD, pe - beat, pe - beat + 0.5, level * 0.8f, level * 0.8f),
+            FxEvent(FxType.GUNSHOT, pe, pe + beat, level * 0.8f, level * 0.8f, p1 = 1f),
+        )
+        Fill.FIREWORK -> listOf(FxEvent(FxType.FIREWORK, pe, pe + 2.5, level * 0.85f, level * 0.85f))
+        Fill.WHIP -> listOf(FxEvent(FxType.WHIP, pe, pe + 0.4, level * 0.8f, level * 0.8f))
+        Fill.CHENDA -> listOf(FxEvent(FxType.CHENDA, pe - bar, pe + bar, level * 0.6f, level * 0.9f, p1 = Drum.FILL_AND_HIT))
+        Fill.URUMI -> listOf(FxEvent(FxType.URUMI, pe - bar, pe + bar, level * 0.6f, level * 0.9f, p1 = Drum.FILL_AND_HIT))
+        // Recorded takes: p1 picks one (it rotates with the phrase), p2 = 1 ends the take on the one.
+        Fill.CROWD -> listOf(FxEvent(FxType.CROWD, pe, pe + 3.6, level * 0.8f, level * 0.6f, p1 = take(pe, beat)))
+        Fill.SHOUT -> listOf(FxEvent(FxType.SHOUT, pe - 2 * bar, pe, level, level, p1 = take(pe, beat), p2 = 1f))
+        Fill.KACHING -> listOf(FxEvent(FxType.KACHING, pe, pe + 2.9, level * 0.9f, level * 0.9f))
+        Fill.SLIDE -> listOf(FxEvent(FxType.SLIDE_WHISTLE, pe - SLIDE_SEC, pe, level * 0.8f, level * 0.8f, p1 = 0f, p2 = 1f))
+        Fill.WOLF -> listOf(FxEvent(FxType.WOLF_WHISTLE, pe, pe + 2.5, level * 0.8f, level * 0.8f))
+        Fill.CLOWN -> listOf(FxEvent(FxType.CLOWN_HORN, pe, pe + 1.2, level * 0.8f, level * 0.8f))
         Fill.RISER_SWELL -> listOf(
             FxEvent(FxType.RISER, pe - 2 * bar, pe, level * 0.4f, level * 0.9f),
             FxEvent(FxType.PHASER, pe - 2 * bar, pe, 0f, 0.7f, p1 = 0.3f),

@@ -140,12 +140,12 @@ private const val RECORD_DEG_PER_S = 60f
 
 /**
  * A record made of frosted glass: fine grooves, light catching its upper left, a sheen that
- * shows it turning, and the cover art as its centre label.
+ * shows it turning, and the cover art filling all but a rim of groove.
  */
 @Composable
 internal fun GlassRecord(artworkPath: String?, seed: String, title: String) {
     GlassPlatter(Modifier.fillMaxSize()) {
-        Artwork(artworkPath, seed, title, Modifier.align(Alignment.Center).fillMaxSize(0.56f).border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape), CircleShape)
+        Artwork(artworkPath, seed, title, Modifier.align(Alignment.Center).fillMaxSize(0.86f).border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape), CircleShape)
         Box(Modifier.align(Alignment.Center).fillMaxSize(0.06f).background(Color(0xFF0F0A0E), CircleShape).border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape))
     }
 }

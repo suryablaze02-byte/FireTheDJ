@@ -138,7 +138,7 @@ object TransitionPlanner {
         // is; two steps clash in an overlap, so cuts (which play B unshifted) get a nudge, while a
         // blend still pitches B into A's key.
         val lift = keyLift(a, aPitchSemis, b)
-        val (shift, keysFit) = keyShift(a, aPitchSemis, b)
+        val keysFit = keysFit(a, aPitchSemis, b)
         val ranked: List<Pair<Recipe, Double>> = if (forced != null) {
             listOf(forced to 0.0)
         } else if (unsure && !blendOnly) {
@@ -215,10 +215,7 @@ object TransitionPlanner {
         val built = if (dressed) withSoundEffects(raw, a, b, c, entrySec = b.barTime(c.entryBar), family = family) else raw
 
         val tempoText = when {
-            beatmatched -> {
-                val pct = (speed - 1) * 100
-                if (abs(pct) < 0.05) "same tempo" else "tempo ${if (pct > 0) "+" else ""}${"%.1f".format(pct)}%"
-            }
+            beatmatched -> if (abs(speed - 1) < 0.0005) "same tempo" else "ease ${a.bpm.roundToInt()} → ${(a.bpm / speed).roundToInt()} BPM"
             c.recipe == Recipe.LOOP_RAMP -> "ramp ${a.bpm.roundToInt()} → ${(a.bpm / speed).roundToInt()} BPM"
             else -> "${a.bpm.roundToInt()} → ${b.bpm.roundToInt()} BPM"
         }
@@ -233,12 +230,7 @@ object TransitionPlanner {
             c.entryBar != firstPhrase -> " into B's drop"
             else -> ""
         }
-        val pitch = if (c.recipe.cut) 0 else shift
-        val keyText = when {
-            lift > 0 && pitch == 0 -> " · key lift +$lift"
-            pitch != 0 -> " · key ${if (pitch > 0) "+" else ""}$pitch st"
-            else -> ""
-        }
+        val keyText = if (lift > 0) " · key lift +$lift" else ""
         val name = if (c.recipe == Recipe.DRUM_FILL_CUT) "${drum.label} fill cut" else c.recipe.label
         return Transition(
             recipe = c.recipe,
@@ -252,9 +244,12 @@ object TransitionPlanner {
             beatmatched = beatmatched,
             aPlan = built.aPlan,
             bPlan = built.bPlan,
-            aSpeedRamp = built.speedRamp,
+            // B always plays at its own tempo: A eases to it over the bars before the move (key-locked).
+            aSpeedRamp = built.speedRamp ?: if (beatmatched && abs(speed - 1) >= 0.0005) {
+                Ramp(max(nowSec, built.startSec - EASE_BARS * a.barSec), built.startSec, 1f, (1 / speed).toFloat())
+            } else null,
             handoverSec = built.handoverSec,
-            bPitchSemis = pitch,
+            bPitchSemis = 0,
             phases = built.phases,
             description = "$name $where$into · $tempoText$keyText",
         )
@@ -381,11 +376,8 @@ object TransitionPlanner {
         }
         val aPlan = FxPlan(a.beatSec, a.downbeatSec, Lane(listOf(Ramp(cut, cut + CUT_SEC, 1f, 0f)), 1f), Lane(emptyList(), 1f), aEvents)
         val bPlan = FxPlan(b.beatSec, b.downbeatSec, Lane(listOf(Ramp(entry, entry + CUT_SEC, 0f, 1f)), 1f), Lane(emptyList(), 1f), emptyList())
-        // Locked, the two singers meet in tune: B is pitched into A's key when they clash.
-        val pitch = if (locked) keyShift(a, aPitchSemis, b).let { (s, fits) -> if (fits) s else 0 } else 0
         val tempoText = if (locked) {
-            val pct = (speed - 1) * 100
-            if (abs(pct) < 0.05) "same tempo" else "tempo ${if (pct > 0) "+" else ""}${"%.1f".format(pct)}%"
+            if (abs(speed - 1) < 0.0005) "same tempo" else "ease ${a.bpm.roundToInt()} → ${(a.bpm / speed).roundToInt()} BPM"
         } else {
             "${a.bpm.roundToInt()} → ${b.bpm.roundToInt()} BPM"
         }
@@ -401,9 +393,12 @@ object TransitionPlanner {
             beatmatched = locked,
             aPlan = aPlan,
             bPlan = bPlan,
-            aSpeedRamp = null,
+            aSpeedRamp = if (locked && abs(speed - 1) >= 0.0005) {
+                val from = if (looped) loopStart else word.startSec
+                Ramp(max(nowSec, from - EASE_BARS * a.barSec), from, 1f, (1 / speed).toFloat())
+            } else null,
             handoverSec = bStart + CUT_SEC,
-            bPitchSemis = pitch,
+            bPitchSemis = 0,
             phases = listOfNotNull(
                 Phase(if (looped) "Word loop ${link.label}" else "Word ${link.label}", if (looped) loopStart else word.startSec, cut),
                 if (bStart > cut) Phase("Pause", cut, bStart) else null,
@@ -435,17 +430,19 @@ object TransitionPlanner {
     }
 
     /**
-     * The smallest pitch shift (±2 semitones) that puts B's key next to A's on the Camelot wheel,
-     * and whether the keys then fit. Unclear keys are treated as fitting rather than guessed.
+     * Whether B's own key sits next to A's on the Camelot wheel. B is never re-pitched: like a
+     * DJ, a clash is hidden by the move (one bassline, a filter, a short overlap), not by pitching.
+     * Unclear keys are treated as fitting rather than guessed.
      */
-    fun keyShift(a: TrackInfo, aPitchSemis: Int, b: TrackInfo): Pair<Int, Boolean> {
-        if (a.keyConfidence < KEY_CONFIDENT || b.keyConfidence < KEY_CONFIDENT) return 0 to true
-        val aPc = a.keyPc + aPitchSemis
-        val best = (-2..2).minBy { s -> Camelot.distance(aPc, a.keyMinor, b.keyPc + s, b.keyMinor) * 10 + abs(s) }
-        return best to (Camelot.distance(aPc, a.keyMinor, b.keyPc + best, b.keyMinor) <= 1)
+    fun keysFit(a: TrackInfo, aPitchSemis: Int, b: TrackInfo): Boolean {
+        if (a.keyConfidence < KEY_CONFIDENT || b.keyConfidence < KEY_CONFIDENT) return true
+        return Camelot.distance(a.keyPc + aPitchSemis, a.keyMinor, b.keyPc, b.keyMinor) <= 1
     }
 
     private const val KEY_CONFIDENT = 0.25f
+
+    /** Bars over which A eases to B's tempo before a beat-matched move. */
+    private const val EASE_BARS = 8
 
     /** How much a two-step key lift favours cutting over blending. */
     private const val LIFT_CUT_BONUS = 0.6
