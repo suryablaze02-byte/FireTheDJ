@@ -1,0 +1,6 @@
+2.6.0
+- New sound effects: crowd cheers, hype shouts, ka-ching, whistles, clown horn, gun bursts, fireworks, chenda and urumi drums, and a new air horn.
+- Tap Up next on Now Playing to see the whole queue.
+- Mixes follow the next song: its own tempo and key, nothing pitched.
+- Double start: both songs from their beginning, no cutting in and out.
+- Bigger cover art on the spinning record. The siren is gone.

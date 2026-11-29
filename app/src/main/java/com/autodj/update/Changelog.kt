@@ -14,6 +14,28 @@ object Changelog {
 
     val versions = listOf(
         Version(
+            "2.6.0",
+            "Mixes that follow the next song, new sound effects, and a queue you can open.",
+            listOf(
+                Section(
+                    "What's new",
+                    listOf(
+                        Change("Sound effects", "Recorded crowd cheers, hype shouts, ka-ching, slide whistle, wolf whistle and clown horn, plus gun bursts, a reload, fireworks, a whip crack and chenda and urumi drums. The air horn is a new recording."),
+                        Change("Queue", "Tap Up next on Now Playing to see the whole set: the song playing, the next one and its mix, the planned order and what already played."),
+                    ),
+                ),
+                Section(
+                    "Better",
+                    listOf(
+                        Change("Mixes follow the next song", "The next song always plays at its own tempo and key. The song going out eases or loops into it, and nothing is pitched up or down."),
+                        Change("Double start", "Both songs now start from their beginning: the one with the shorter intro comes in later, so the drops still land together. Both play the whole way, with no cutting in and out."),
+                        Change("Bigger cover art", "The album art fills the spinning record on Now Playing."),
+                        Change("No siren", "The siren effect is gone."),
+                    ),
+                ),
+            ),
+        ),
+        Version(
             "2.5.1",
             "The player is back on the lock screen and in the notifications.",
             listOf(
