@@ -224,7 +224,7 @@ fun VibeOptions(vm: DjViewModel, startEnergy: SetEnergy, startMode: MixMode, roo
         Column(m) {
             Text(fit, color = Glass.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2)
             val next = shown?.next
-            if (next != null && shown.songs.size >= SetPlanner.MIN_VIBE_SONGS) Text("Next up: ${displayTitle(next.title)}", color = Glass.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (next != null && shown.songs.size >= SetPlanner.MIN_VIBE_SONGS) Text("Next up: ${displayTitle(next.title, next.artist)}", color = Glass.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     if (room == VibeRoom.SIDE) {

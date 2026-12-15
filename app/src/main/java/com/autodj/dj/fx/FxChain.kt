@@ -482,42 +482,42 @@ class FxChain(val sampleRate: Int, private val channels: Int) {
 
     private fun frac(x: Double) = x - floor(x)
 
-    /** Transparent below 0.8; above, eases peaks (loud effects on a loud track) under 1.0. */
-    private fun softClip(x: Float): Float {
-        val ax = abs(x)
-        if (ax <= 0.8f) return x
-        val over = (ax - 0.8f) / 0.2f
-        return kotlin.math.sign(x) * (0.8f + 0.2f * tanh(over))
-    }
+    companion object {
+        /** Transparent below 0.8; above, eases peaks (loud effects on a loud track) under 1.0. */
+        fun softClip(x: Float): Float {
+            val ax = abs(x)
+            if (ax <= 0.8f) return x
+            val over = (ax - 0.8f) / 0.2f
+            return kotlin.math.sign(x) * (0.8f + 0.2f * tanh(over))
+        }
 
-    private companion object {
-        const val BLOCK = 32
-        const val ECHO_WET = 0.85f
+        private const val BLOCK = 32
+        private const val ECHO_WET = 0.85f
 
         // Sound-effect bus: dry level, reverb send and room size, and how far each kick ducks it.
-        const val SFX_DRY = 1.0f
-        const val SFX_SEND = 0.35f
-        const val SFX_RT60 = 1.4f
-        const val SFX_DUCK = 0.25f
+        private const val SFX_DRY = 1.0f
+        private const val SFX_SEND = 0.35f
+        private const val SFX_RT60 = 1.4f
+        private const val SFX_DUCK = 0.25f
 
         /** The loudest the effects bus gets, however many effects are stacked. */
-        const val SFX_CAP = 0.7f
+        private const val SFX_CAP = 0.7f
 
         /** The share of a bass boost the rest of the track gives back, so the boost adds weight, not distortion. */
-        const val BOOST_HEADROOM = 0.6f
+        private const val BOOST_HEADROOM = 0.6f
 
         /** How deep a full mid or treble cut goes. */
-        const val CUT_DB = 18f
+        private const val CUT_DB = 18f
 
         /** Crossfade into and out of a scratch, over the live beat: long enough to ease in, not snap. */
-        const val SCRATCH_FADE = 0.12
+        private const val SCRATCH_FADE = 0.12
 
         /** How much of the live track keeps playing under a scratch, so the groove never stops. */
-        const val SCRATCH_BED = 0.65f
+        private const val SCRATCH_BED = 0.65f
 
         /** Half-width of the click-free dip at a source jump. */
-        const val EDGE_SEC = 0.008
-        val SOURCE_TYPES = setOf(FxType.LOOP_ROLL, FxType.BACKSPIN, FxType.BRAKE)
+        private const val EDGE_SEC = 0.008
+        private val SOURCE_TYPES = setOf(FxType.LOOP_ROLL, FxType.BACKSPIN, FxType.BRAKE)
     }
 }
 

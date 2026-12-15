@@ -47,6 +47,7 @@ The technical tour: how a track is understood, how the next track and the transi
 | Scratch cut | Hip-hop | A beat is caught and baby-scratched for the rest of the bar, then cut to B |
 | Vocal swap | Beat-matched, keys fit, B has a sung phrase | A's vocal is cut (stereo centre above 180 Hz removed, bass kept) while B's vocal (centre only, 250 Hz–5 kHz) sings over A's beat for 8 bars; then the bass lines swap, B opens to full range and A fades |
 | Vocal carry | Smooth only: beat-matched, keys fit, A is singing, B has a quiet wordless intro | A's vocal alone sings over B's bass-less intro for 8 bars; then B's bass and full song come in under it as the voice fades over 8 more |
+| Double start | Opening a set: tempos within 4%, keys fit | 16 bars of A's beat alone (a stretch nobody sings on); B's voice alone over it for 16; then B's own beat and bass land under its voice and A fades over 8 |
 | Loop & ramp | Cross-genre / tempo gaps up to ±45% | A's bar is looped while the deck speeds up (key-locked) to B's tempo over 4–8 bars, the loop halving 1 bar → ½ beat under a rising high-pass; B drops on the loop's downbeat |
 
 Cross-genre sets move between neighbouring families (house ↔ techno ↔ trance, hip-hop ↔ drum &
@@ -55,6 +56,7 @@ and favour cut-style transitions over long blends when the genre changes.
 
 ## Effects (DSP)
 
+- **Level matching:** each song's loud-section RMS is brought to a common level (−8 to +4 dB, soft-clipped) on the deck's output, so a mix never jumps in volume.
 - **Crossfades:** linear, constant-power (sin/cos) and power (x²) gain laws.
 - **EQ/filters:** RBJ biquads (low shelf for bass swaps, high-/low-pass) with exponential cutoff mapping.
 - **Sync:** rate ratio r, phase error modulo the beat period, pitch shown as 12·log₂ r (key lock on).
@@ -70,6 +72,10 @@ and favour cut-style transitions over long blends when the genre changes.
 | YouTube Music curated playlists | `remote/YtMusicBrowse.kt`, `ui/YtMusicScreen.kt` | Moods & genres browsed from YouTube Music's web API; "RDCLAK…" playlists read from the playlist page |
 | YouTube / YouTube Music links | `remote/YouTubeMusic.kt`, `remote/YouTubeMedia.kt` | NewPipeExtractor resolves a playable AAC stream when a track is analysed or played; read in 1 MB ranges; never stored |
 | Audius, Jamendo, Internet Archive, M3U | `remote/Providers.kt`, `remote/ArchiveProviders.kt` | Public APIs; stored copies only where the service allows downloads |
+
+## Build me a set (`ui/SetMaker.kt`, `dj/SetBuilder.kt`; screens `ui/BuildSetScreen.kt`, `tv/TvBuildSet.kt`)
+
+Pick a genre, a length and a language. Songs come from the playlists YouTube Music's own editors keep, its song search, and your library. The music store's genre decides what a song is, each one is analysed, and the whole running order is chosen together: smooth tempo and key moves, a peak about every hour, the biggest songs last, no artist twice in a row. Too few that fit makes a shorter set, never a wrong song.
 
 ## Casting and the car
 

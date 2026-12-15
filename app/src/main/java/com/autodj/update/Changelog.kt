@@ -14,6 +14,27 @@ object Changelog {
 
     val versions = listOf(
         Version(
+            "2.7.0",
+            "Build me a set: pick a genre and a length, and FireTheDJ finds the songs. On the phone and the TV.",
+            listOf(
+                Section(
+                    "What's new",
+                    listOf(
+                        Change("Build me a set", "Choose a genre, a length from 30 minutes to 4 hours, and a language. FireTheDJ finds songs on YouTube Music and in your library, listens to each one, and puts the best in order. Swap any song before you start, or start early while the rest are still being checked. Finding new songs needs Android 13 or newer."),
+                    ),
+                ),
+                Section(
+                    "Better",
+                    listOf(
+                        Change("Even volume", "Quiet and loud songs are brought closer to the same level."),
+                        Change("Tighter timing", "The next song is lined up on the beat before you hear it."),
+                        Change("Double start", "One song gives the beat and the other the voice, then the second song's own beat takes over."),
+                        Change("Song titles", "Songs named \"Artist - Song\" show the song's name instead of the artist's."),
+                    ),
+                ),
+            ),
+        ),
+        Version(
             "2.6.0",
             "Mixes that follow the next song, new sound effects, and a queue you can open.",
             listOf(

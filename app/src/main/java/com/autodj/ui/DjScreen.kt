@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -92,23 +93,24 @@ fun DjScreen(vm: DjViewModel, survey: Boolean = false, onSurveyDone: () -> Unit 
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { it?.let(vm::addFolder) }
     val folders by vm.folders.collectAsStateWithLifecycle()
     val importState by vm.importState.collectAsStateWithLifecycle()
-    var pendingStart by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingStart by remember { mutableStateOf<(() -> Unit)?>(null) }
     // The playback notification needs this on Android 13+; the mix plays either way.
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        pendingStart?.let { (crate, source) -> vm.startSet(crate, source) }
+        pendingStart?.invoke()
         pendingStart = null
     }
     val context = LocalContext.current
-    val start = { crate: String, source: String ->
+    val afterAsking = { play: () -> Unit ->
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            pendingStart = crate to source
+            pendingStart = play
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            vm.startSet(crate, source)
+            play()
         }
     }
+    val start = { crate: String, source: String -> afterAsking { vm.startSet(crate, source) } }
 
     if (fullscreen && state.running) {
         val style by vm.visualizerStyle.collectAsStateWithLifecycle()
@@ -182,6 +184,40 @@ fun DjScreen(vm: DjViewModel, survey: Boolean = false, onSurveyDone: () -> Unit 
         return
     }
 
+    // Build me a set opens over the tabs; leaving it while it works lets it carry on.
+    var buildSet by rememberSaveable { mutableStateOf(false) }
+    val building by vm.setMaker.state.collectAsStateWithLifecycle()
+    val startedEarly by vm.startedEarly.collectAsStateWithLifecycle()
+    if (buildSet) {
+        SystemBarIcons(darkGround = LocalGlassDark.current)
+        Box(Modifier.fillMaxSize()) {
+            AmbientLight(Modifier.fillMaxSize())
+            Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.weight(1f)) {
+                    BuildSetScreen(
+                        vm.setMaker, artwork, playing = startedEarly != null && state.running && state.crate == startedEarly,
+                        onBuild = vm::buildSet,
+                        onStart = {
+                            afterAsking {
+                                vm.startBuilt {
+                                    buildSet = false
+                                    tab = Tab.NOW_PLAYING
+                                }
+                            }
+                        },
+                        onBack = { buildSet = false },
+                    )
+                }
+                // A set playing meanwhile stays in reach.
+                if (state.running) MiniPlayer(
+                    state, artwork, onOpen = { buildSet = false; tab = Tab.NOW_PLAYING }, onToggle = vm::togglePause,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).widthIn(max = 608.dp),
+                )
+            }
+        }
+        return
+    }
+
     if (settings) {
         SystemBarIcons(darkGround = LocalGlassDark.current)
         Box(Modifier.fillMaxSize()) {
@@ -245,6 +281,8 @@ fun DjScreen(vm: DjViewModel, survey: Boolean = false, onSurveyDone: () -> Unit 
                         onAddMusic = { tab = Tab.MUSIC },
                         onStart = start,
                         onSettings = { settings = true },
+                        onBuildSet = { buildSet = true },
+                        buildingSet = building is BuildState.Building,
                         update = update,
                         showBanner = update != null && update.version != dismissed,
                         onDismissUpdate = {

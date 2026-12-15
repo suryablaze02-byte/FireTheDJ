@@ -154,7 +154,18 @@ class TrackInfo(
     fun barAt(sec: Double) = floor((sec - downbeatSec) / barSec).toInt()
     fun isPhraseStart(bar: Int) = Math.floorMod(bar - phraseOffsetBars, 8) == 0
 
+    /**
+     * How far the deck turns this song up or down, in dB, so every song plays at about the same
+     * level: a DJ's gain knob. A quiet song is only turned up a little, to keep its peaks clean.
+     */
+    val levelTrimDb: Double get() = (LEVEL_DB - loudnessDb).coerceIn(-MAX_TRIM_DOWN_DB, MAX_TRIM_UP_DB)
+
     companion object {
+        /** The level songs are brought to, on [loudnessDb]'s scale. */
+        private const val LEVEL_DB = -16.0
+        private const val MAX_TRIM_DOWN_DB = 12.0
+        private const val MAX_TRIM_UP_DB = 4.0
+
         /** How far a local tempo may stray from the main one (or its double or half) and still agree. */
         private const val UNSURE_TOLERANCE = 0.06
 

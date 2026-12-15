@@ -2,6 +2,7 @@ package com.autodj.dj
 
 import com.autodj.analysis.AudioFeatures
 import com.autodj.analysis.Genres
+import com.autodj.dj.fx.FxType
 import com.autodj.model.TrackInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -12,130 +13,106 @@ import org.junit.Test
 class DoubleStartTest {
     private val features = AudioFeatures(0.35, 2000.0, 0.95, 0.2, 1.6, 4.0, 0.2)
 
-    /** A quiet run-up of [runUp] bars, then the drop and a loud song to bar 96, then a quiet outro. */
+    /** 112 bars: loud from bar 16 to 96 except a build in bars 44 to 48. Sung in [sung], else wordless. */
     private fun track(
         name: String,
-        bpm: Double,
-        runUp: Int = 32,
+        bpm: Double = 124.0,
+        sung: IntRange = IntRange.EMPTY,
         family: String = Genres.HOUSE,
         keyPc: Int = 0,
+        keyConfidence: Float = 0.8f,
         bars: Int = 112,
     ) = TrackInfo(
         uri = name, title = name, artist = "", genre = family, genreFamily = family,
         genreConfidence = 0.9f, genreSource = "tag",
         durationSec = 0.2 + bars * 240.0 / bpm + 1.0, bpm = bpm, downbeatSec = 0.2, phraseOffsetBars = 0,
-        barEnergy = FloatArray(bars) { if (it < runUp || it >= 96) 0.4f else 1f },
+        barEnergy = FloatArray(bars) { if (it < 16 || it >= 96 || it in 44 until 48) 0.4f else 1f },
         introEndBar = 16, outroStartBar = 96, dropBars = intArrayOf(),
         loudnessDb = -10.0, features = features,
-        vocalness = FloatArray(bars) { 0.1f },
-        keyPc = keyPc, keyMinor = false, keyConfidence = 0.8f, hookBar = -1,
+        vocalness = FloatArray(bars) { if (it in sung) 0.9f else 0.1f },
+        keyPc = keyPc, keyMinor = false, keyConfidence = keyConfidence, hookBar = -1,
         tempoMap = FloatArray(0),
     )
 
-    @Test
-    fun equalRunUpsStartTogetherAndDropTogether() {
-        val a = track("a", 124.0)
-        val b = track("b", 124.2)
-        val p = DoubleStart.pair(a, b)!!
-        assertEquals(0, p.aStartBar)
-        assertEquals(0, p.bStartBar)
-        assertEquals(32, p.aDropBar)
-        assertEquals(32, p.bDropBar)
+    private val beat = track("beat")
+    private val singer = track("singer", 126.0, sung = 32 until 80)
 
-        val t = DoubleStart.plan(p, MixMode.SMOOTH)
-        assertEquals(Recipe.DOUBLE_START, t.recipe)
-        assertEquals(a.barTime(0), t.exitSec, 1e-9)
-        assertEquals(b.barTime(0), t.entrySec, 1e-9)
-        // B, at A's tempo, reaches its drop exactly when A reaches its own.
-        val aDrop = a.barTime(32)
-        val bDrop = t.entrySec + (aDrop - t.exitSec) * b.beatSec / a.beatSec
-        assertEquals(b.barTime(32), bDrop, 1e-9)
-        assertEquals(a.bpm / b.bpm, t.speedForB(a, b, 1.0), 1e-9)
+    @Test
+    fun theBeatIsWordlessAndTheVoiceLeadsIntoItsOwnDrop() {
+        val p = DoubleStart.pair(beat, singer)!!
+        assertTrue(beat.isPhraseStart(p.aStartBar) && singer.isPhraseStart(p.bStartBar))
+        assertTrue(beat.energyIn(p.aStartBar, p.aDropBar) >= 0.75)
+        // B sings from its first bar to its drop, which rises out of the build at bar 48.
+        assertEquals(32, p.bStartBar)
+        assertEquals(48, p.bDropBar)
+        assertNull("a song that sings throughout can't be the beat", DoubleStart.pair(track("x", sung = 0 until 112), singer))
+        assertNull("a song nobody sings on can't be the voice", DoubleStart.pair(singer, beat))
     }
 
     @Test
-    fun oneBassAndOneVoiceAtATime() {
-        val a = track("a", 124.0)
-        val b = track("b", 124.0)
-        val t = DoubleStart.plan(DoubleStart.pair(a, b)!!, MixMode.SMOOTH)
-        val aDrop = a.barTime(32)
-        val bDrop = b.barTime(32)
-        // Before the drop: A's bass and voice, B at full level with neither.
-        assertEquals(1f, t.aPlan.bass.at(aDrop - 2), 1e-6f)
-        assertEquals(0f, t.bPlan.bass.at(bDrop - 2), 1e-6f)
-        assertEquals(1f, t.bPlan.gain.at(bDrop - 2), 1e-6f)
-        assertNotNull(t.bPlan.active(com.autodj.dj.fx.FxType.VOCAL_CUT, bDrop - 4))
-        assertNull(t.aPlan.active(com.autodj.dj.fx.FxType.VOCAL_CUT, aDrop - 4))
-        // After it: the bass and the voice are B's, and B is at full level.
-        assertEquals(0f, t.aPlan.bass.at(aDrop + 1), 1e-6f)
-        assertEquals(1f, t.bPlan.bass.at(bDrop + 1), 1e-6f)
-        assertEquals(1f, t.bPlan.gain.at(bDrop + 1), 1e-6f)
-        assertNotNull(t.aPlan.active(com.autodj.dj.fx.FxType.VOCAL_CUT, aDrop + 4))
-        assertNull(t.bPlan.active(com.autodj.dj.fx.FxType.VOCAL_CUT, bDrop + 4))
-        // A rides 16 bars of the drop, then is gone 8 bars later.
-        assertEquals(1f, t.aPlan.gain.at(aDrop + 15 * a.barSec), 1e-6f)
-        assertEquals(0f, t.aPlan.gain.at(t.endSec), 1e-6f)
-        assertEquals(a.barTime(32 + 24), t.endSec, 1e-9)
-    }
-
-    @Test
-    fun bothSongsPlayFromTheFirstBeatInEitherMode() {
-        val a = track("a", 124.0)
-        val b = track("b", 124.0)
-        for (mode in listOf(MixMode.SMOOTH, MixMode.TRICKSTER)) {
-            val t = DoubleStart.plan(DoubleStart.pair(a, b)!!, mode)
-            // From the first beat both are at full level.
-            assertEquals(mode.name, 1f, t.aPlan.gain.at(a.barTime(0) + 0.1), 1e-6f)
-            assertEquals(mode.name, 1f, t.bPlan.gain.at(b.barTime(0) + 0.1), 1e-6f)
-            assertEquals(mode.name, 1f, t.bPlan.gain.at(b.barTime(1)), 1e-6f)
-            // Through the drop's ride both are at full level.
-            assertEquals(mode.name, 1f, t.aPlan.gain.at(a.barTime(40)), 1e-6f)
-            assertEquals(mode.name, 1f, t.bPlan.gain.at(b.barTime(40)), 1e-6f)
+    fun aPlaysAloneThenUnderBsVoiceThenBsBeatLands() {
+        val p = DoubleStart.pair(beat, singer)!!
+        for (mode in MixMode.entries) {
+            val t = DoubleStart.plan(p, mode)
+            val a0 = beat.barTime(p.aStartBar)
+            assertEquals(Recipe.DOUBLE_START, t.recipe)
+            // 16 bars alone, 16 with the voice, 8 to leave.
+            assertEquals(a0 + 16 * beat.barSec, t.exitSec, 1e-9)
+            assertEquals(a0 + 40 * beat.barSec, t.endSec, 1e-9)
+            val aDrop = a0 + 32 * beat.barSec
+            val bDrop = singer.barTime(p.bDropBar)
+            // At A's tempo, B reaches its drop exactly when A reaches that bar.
+            assertEquals(bDrop, t.entrySec + (aDrop - t.exitSec) * singer.beatSec / beat.beatSec, 1e-9)
+            assertEquals(1f, t.aPlan.gain.at(a0 + beat.barSec), 1e-6f)
+            // B is silent until it joins, so it can be lined up unheard, then only its voice.
+            assertEquals(0f, t.bPlan.gain.at(t.entrySec - 0.01), 1e-6f)
+            assertEquals(1f, t.bPlan.active(FxType.VOCAL_ISOLATE, t.entrySec + 0.01)!!.amount(t.entrySec + 0.01), 1e-6f)
+            assertNotNull(t.bPlan.active(FxType.VOCAL_ISOLATE, bDrop - 0.01))
+            // On the drop all of B is there, and A has no bass and is on its way out.
+            assertNull(t.bPlan.active(FxType.VOCAL_ISOLATE, bDrop))
+            assertEquals(1f, t.bPlan.gain.at(bDrop), 1e-6f)
+            assertEquals(1f, t.bPlan.bass.at(bDrop), 1e-6f)
+            assertEquals(0f, t.aPlan.bass.at(aDrop), 1e-6f)
+            assertEquals(0f, t.aPlan.gain.at(t.endSec), 1e-6f)
         }
     }
 
     @Test
-    fun tricksterNeverWeavesBOut() {
-        val a = track("a", 124.0)
-        val b = track("b", 124.0)
-        val trick = DoubleStart.plan(DoubleStart.pair(a, b)!!, MixMode.TRICKSTER)
-        for (k in 0 until 32) assertEquals("bar $k", 1f, trick.bPlan.gain.at(b.barTime(k) + b.barSec / 2), 1e-6f)
-    }
-
-    @Test
-    fun bothStartFromTheBeginningAndTheShorterRunUpJoinsLater() {
-        val a = track("a", 124.0, runUp = 40)
-        val b = track("b", 124.0, runUp = 24)
-        assertNull("the longer run-up has to go first", DoubleStart.pair(b, a))
-        val p = DoubleStart.pair(a, b)!!
-        assertEquals(0, p.aStartBar)
-        assertEquals(0, p.bStartBar)
-        // B joins 16 bars in, so its 24-bar run-up ends on A's drop.
-        assertEquals(16, p.joinBar)
+    fun oneBassAndNeverTwoFullSongs() {
+        val p = DoubleStart.pair(beat, singer)!!
         val t = DoubleStart.plan(p, MixMode.SMOOTH)
-        assertEquals(a.barTime(16), t.exitSec, 1e-9)
-        assertEquals(b.barTime(0), t.entrySec, 1e-9)
-        assertEquals(b.barTime(24), t.entrySec + (a.barTime(40) - t.exitSec) * b.beatSec / a.beatSec, 1e-9)
+        var x = t.exitSec
+        while (x < t.endSec) {
+            val y = t.entrySec + (x - t.exitSec) * singer.beatSec / beat.beatSec
+            val bAll = t.bPlan.active(FxType.VOCAL_ISOLATE, y) == null
+            assertTrue("two basslines at $x", !(t.aPlan.bass.at(x) > 0.5f && bAll && t.bPlan.bass.at(y) > 0.5f))
+            assertTrue("two full songs at $x", !(bAll && t.aPlan.gain.at(x) > 0.75f && t.bPlan.gain.at(y) > 0.75f))
+            x += 0.05
+        }
     }
 
     @Test
     fun pairsThatWouldClashAreLeftOut() {
-        val a = track("a", 124.0)
-        assertNull("tempo 0.8% apart", DoubleStart.pair(a, track("b", 125.0)))
-        assertNull("keys a tritone apart", DoubleStart.pair(a, track("b", 124.0, keyPc = 6)))
-        assertNull("another genre", DoubleStart.pair(a, track("b", 124.0, family = Genres.HIPHOP)))
-        assertNull("a run-up under two phrases", DoubleStart.pair(a, track("b", 124.0, runUp = 8)))
-        assertNull("a song can't pair with itself", DoubleStart.pair(a, a))
-        assertNotNull("a neighbour key fits", DoubleStart.pair(a, track("b", 124.0, keyPc = 7)))
+        fun voice(bpm: Double = 124.0, family: String = Genres.HOUSE, keyPc: Int = 0, confidence: Float = 0.8f) =
+            track("v", bpm, 32 until 80, family, keyPc, confidence)
+        assertNotNull(DoubleStart.pair(beat, voice()))
+        assertNotNull("a neighbour key fits", DoubleStart.pair(beat, voice(keyPc = 7)))
+        assertNull("tempo 5% apart", DoubleStart.pair(beat, voice(bpm = 130.2)))
+        assertNull("keys a tritone apart", DoubleStart.pair(beat, voice(keyPc = 6)))
+        assertNull("a key that is only a guess", DoubleStart.pair(beat, voice(confidence = 0.1f)))
+        assertNull("another genre", DoubleStart.pair(beat, voice(family = Genres.HIPHOP)))
+        assertNull("a song can't pair with itself", DoubleStart.pair(beat, beat))
     }
 
     @Test
-    fun findPrefersTheSameKey() {
-        val a = track("a", 124.0)
-        val near = track("near", 124.0, keyPc = 7)
-        val same = track("same", 124.0)
-        repeat(10) { assertEquals("same", DoubleStart.find(listOf(a), listOf(a, near, same))!!.b.title) }
-        assertNull(DoubleStart.find(listOf(a), listOf(a, track("far", 131.0))))
+    fun findTakesTheBestPairWhicheverWayRound() {
+        val far = track("far", 128.5, sung = 32 until 80, keyPc = 7)
+        repeat(10) {
+            val p = DoubleStart.find(listOf(singer, far, beat), listOf(singer, far, beat))!!
+            assertEquals("beat", p.a.title)
+            assertEquals("singer", p.b.title)
+        }
+        assertNull(DoubleStart.find(listOf(beat), listOf(beat, track("slow", 100.0, sung = 32 until 80))))
     }
 
     @Test

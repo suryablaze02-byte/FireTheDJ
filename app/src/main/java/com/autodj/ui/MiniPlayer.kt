@@ -47,13 +47,13 @@ fun MiniPlayer(state: EngineState, artwork: Map<String, String>, onOpen: () -> U
             Artwork(artwork[deck.uri], deck.uri, deck.title, Modifier.size(48.dp), RoundedCornerShape(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    listOf(displayTitle(deck.title), deck.artist).filter { it.isNotBlank() }.joinToString(" · "),
+                    listOf(displayTitle(deck.title, deck.artist), deck.artist).filter { it.isNotBlank() }.joinToString(" · "),
                     color = Glass.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 val next = state.next
                 val line = when {
                     state.paused -> "Paused"
-                    state.mixing -> "Mixing into ${next?.title?.let(::displayTitle) ?: "the next song"}"
+                    state.mixing -> "Mixing into ${next?.let { displayTitle(it.title, it.artist) } ?: "the next song"}"
                     state.trickNow != null -> "Now: ${state.trickNow}"
                     state.recipe != null && state.secondsToMix != null -> "Next: ${state.recipe} in ${formatTime(state.secondsToMix)}"
                     else -> "AI in control"

@@ -19,6 +19,7 @@ import com.autodj.dj.EngineHolder
 import com.autodj.dj.MixEngine
 import com.autodj.dj.MixMode
 import com.autodj.dj.MixService
+import com.autodj.dj.SetBuilder
 import com.autodj.dj.SetEnergy
 import com.autodj.dj.SfxDressing
 import com.autodj.dj.Taste
@@ -263,6 +264,7 @@ class DjViewModel(app: Application) : AndroidViewModel(app), TrackSink {
     /** Stops any set and empties the library: tracks, folders, analysis and artwork. Music files are untouched. */
     fun clearLibrary() {
         engine.stop()
+        setMaker.cancel()
         _library.value.forEach { releasePermission(Uri.parse(it.uri)) }
         savedFolders().forEach { releasePermission(Uri.parse(it)) }
         _library.value = emptyList()
@@ -339,6 +341,95 @@ class DjViewModel(app: Application) : AndroidViewModel(app), TrackSink {
         _vibeLanguages.value = emptySet()
         engine.start(tracks, label, _mode.value, if (_onlyBangers.value) SetEnergy.BANGERS else SetEnergy.PLANNED)
         playingSet = PlayingSet(crate, folder?.uri, label)
+    }
+
+    /** "Build me a set": finds, analyses and orders songs for a genre, a length and a language. */
+    val setMaker = SetMaker(app, viewModelScope) { _library.value }
+
+    /** The label of a built set that was started before all its songs were heard; the rest join it. */
+    private val _startedEarly = MutableStateFlow<String?>(null)
+    val startedEarly: StateFlow<String?> = _startedEarly
+
+    fun buildSet(ask: SetAsk) {
+        _startedEarly.value = null
+        setMaker.build(ask) { joinStartedSet(ask, it) }
+    }
+
+    /** Plays the finished set, or begins one that is still being built with the best of what has been heard. */
+    fun startBuilt(onPlaying: () -> Unit) {
+        when (val s = setMaker.state.value) {
+            is BuildState.Ready -> {
+                playBuilt(s.ask, s.picks.map { it.track })
+                setMaker.cancel()
+                onPlaying()
+            }
+            is BuildState.Building -> if (_startedEarly.value == null) viewModelScope.launch {
+                val songs = setMaker.songsSoFar(s.ask)
+                val order = withContext(Dispatchers.Default) {
+                    val b = SetBuilder(songs)
+                    // Half of them, so the songs that join later still have some choice.
+                    b.build(s.ask.length.songs, count = (b.pool.size / 2).coerceIn(SetBuilder.MIN_SONGS, s.ask.length.songs))
+                }
+                when {
+                    setMaker.state.value is BuildState.Ready -> startBuilt(onPlaying)
+                    setMaker.state.value is BuildState.Building && order.size >= 2 -> {
+                        _startedEarly.value = playBuilt(s.ask, order)
+                        onPlaying()
+                    }
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    /** Starts [order] as it is and keeps its new songs; returns the set's label. */
+    private fun playBuilt(ask: SetAsk, order: List<TrackInfo>): String {
+        keepBuilt(ask, order)
+        val app = getApplication<Application>()
+        app.startService(Intent(app, MixService::class.java))
+        val label = "${ask.length.label} set · ${ask.genre}"
+        val languages = _library.value.associate { it.uri to it.language }
+        _setLanguage.value = ask.language ?: Languages.ofSet(order.map { languages[it.uri] })
+        SfxDressing.setLanguage = _setLanguage.value
+        _vibeLanguages.value = emptySet()
+        playingSet = null
+        engine.start(order, label, _mode.value, inOrder = true)
+        return label
+    }
+
+    /** The songs of [order] found online join the library, under one source for this genre and language. */
+    private fun keepBuilt(ask: SetAsk, order: List<TrackInfo>) {
+        val fresh = order.mapNotNull { setMaker.remoteOf(it.uri) }
+        if (fresh.isEmpty()) return
+        val what = listOfNotNull(ask.language, ask.genre).joinToString(" ")
+        val link = "firethedj:set:$what"
+        val before = remoteLibrary.playlists().firstOrNull { it.link == link }?.tracks.orEmpty()
+        ingest(RemotePlaylist(link, "youtube", "built-set", "$what set", (before + fresh).distinctBy { it.streamUrl }))
+        mirror(AnalysisJobs.results.value)
+    }
+
+    /** All the songs are heard: a set started early gets the rest of its running order. False when none is playing. */
+    private suspend fun joinStartedSet(ask: SetAsk, songs: List<SetBuilder.Song>): Boolean {
+        val label = _startedEarly.value ?: return false
+        _startedEarly.value = null
+        while (true) {
+            val state = engine.state.value
+            if (!state.running || state.crate != label) return false
+            val heard = engine.settled()
+            val order = withContext(Dispatchers.Default) {
+                // What has played stays in as it is, and no other version of it comes later.
+                val keys = heard.map { SetBuilder.songKey(it.title, it.artist) }.toSet()
+                val rest = songs.filter { SetBuilder.songKey(it.track.title, it.track.artist) !in keys }
+                SetBuilder(heard.map { SetBuilder.Song(it) } + rest).build(ask.length.songs, prefix = heard)
+            }
+            // A new song started meanwhile: choose again from there.
+            if (engine.settled() != heard) continue
+            if (order.size > state.set.size && engine.followOrder(order)) {
+                keepBuilt(ask, order)
+                Log.i("AutoDJ", "built set: ${order.size} songs now, ${heard.size} settled")
+            }
+            return true
+        }
     }
 
     /** What the set playing now was started from, so songs analysed during it can join it. */

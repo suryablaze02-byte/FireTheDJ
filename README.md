@@ -47,6 +47,7 @@ bass swaps, echo-outs, filter sweeps, loop rolls, backspins, scratches, vocal sw
 
 #### The DJ
 - **Hands-free sets** from one genre crate or **all genres**; a different route through the same music every time.
+- **Build me a set**: pick a genre, a length (30 minutes to 4 hours) and a language; it finds songs on YouTube Music and in your library, analyses each one and puts the best in order.
 - **Beat-matched transitions**: phrase-aligned exits and entries, tempo glide, key matching on the Camelot wheel (±2 semitones, key-locked).
 - **11 transition recipes**: bass-swap, phaser and flanger blends, filter and lo-fi fades, echo-out, gate build & drop, backspin, scratch cut, vocal swap, loop & ramp.
 - **Performs inside a track**: tempo pushes, loop-roll builds into drops, hook replays.

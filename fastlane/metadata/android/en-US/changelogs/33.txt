@@ -1,0 +1,6 @@
+2.7.0
+- Build me a set: pick a genre, a length and a language. FireTheDJ finds the songs, checks each one and puts the best in order.
+- Songs play closer to the same volume.
+- The next song is lined up on the beat before you hear it.
+- Double start: one song's beat under the other's voice.
+- Songs named "Artist - Song" show the song's name.

@@ -146,10 +146,10 @@ fun FullscreenVisualizer(
             ) {
                 val next = state.next
                 val status = when {
-                    state.mixing -> "Mixing into ${next?.title?.let(::displayTitle) ?: "the next track"} · ${state.recipe.orEmpty()}"
+                    state.mixing -> "Mixing into ${next?.let { displayTitle(it.title, it.artist) } ?: "the next track"} · ${state.recipe.orEmpty()}"
                     state.fullSong -> "Playing full song"
                     state.trickNow != null -> "Now: ${state.trickNow}"
-                    next != null && state.secondsToMix != null -> "Next: ${displayTitle(next.title)} in ${formatTime(state.secondsToMix)}"
+                    next != null && state.secondsToMix != null -> "Next: ${displayTitle(next.title, next.artist)} in ${formatTime(state.secondsToMix)}"
                     else -> null
                 }
                 // One line for what's picked and what's next. The other looks are known by their picture.

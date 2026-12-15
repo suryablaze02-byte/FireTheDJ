@@ -142,6 +142,9 @@ fun MixScreen(
     onAddMusic: () -> Unit,
     onStart: (crate: String, source: String) -> Unit,
     onSettings: () -> Unit,
+    /** Opens Build me a set; [buildingSet] while one is being built. */
+    onBuildSet: () -> Unit = {},
+    buildingSet: Boolean = false,
     /** A newer version to tell about (dot on Settings); [showBanner] also puts it at the top. */
     update: com.autodj.update.Release? = null,
     showBanner: Boolean = false,
@@ -221,7 +224,6 @@ fun MixScreen(
         SetCard(
             name = if (!mixable) null else crateLabel(crate),
             tracks = tracks,
-            library = inSource,
             artwork = artwork,
             mode = mode,
             onMode = onMode,
@@ -329,6 +331,7 @@ fun MixScreen(
             Column(Modifier.width(if (midRoomy) 340.dp else if (roomy) 400.dp else 290.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
                 header()
                 setCard(Modifier.padding(top = 12.dp, bottom = 12.dp))
+                BuildSetCard(buildingSet, onBuildSet, Modifier.padding(bottom = 12.dp))
             }
             val scroll = rememberScrollState()
             Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -354,6 +357,7 @@ fun MixScreen(
         ) {
             header()
             if (library.isNotEmpty()) setCard(Modifier)
+            BuildSetCard(buildingSet, onBuildSet)
             cratesHeading(Modifier.padding(top = 4.dp))
             grid()
         }
@@ -380,7 +384,7 @@ private class SetNumbers(tracks: List<TrackInfo>) {
 
 /**
  * Your set, before it starts: the picked crate's name and covers, its songs, length and tempo range,
- * the mode with a line on what it does, and Start, all in one card so nothing hides under a floating
+ * the mode, and Start, all in one card so nothing hides under a floating
  * button. [wide] lays it out in two columns (a tablet upright); [big] scales it up; [compact] trims
  * it for a phone on its side. [name] null: no crate to mix yet.
  */
@@ -388,7 +392,6 @@ private class SetNumbers(tracks: List<TrackInfo>) {
 private fun SetCard(
     name: String?,
     tracks: List<TrackInfo>,
-    library: List<LibraryItem>,
     artwork: Map<String, String>,
     mode: MixMode,
     onMode: (MixMode) -> Unit,
@@ -401,17 +404,6 @@ private fun SetCard(
     modifier: Modifier,
 ) {
     val numbers = SetNumbers(tracks)
-    val uris = tracks.mapTo(HashSet()) { it.uri }
-    val languages = library.filter { it.uri in uris }.mapNotNull { it.language }
-        .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(2).map { it.key }
-    val how = when (mode) {
-        MixMode.SMOOTH -> "Long blends, bass swaps and tempo ramps, with no tricks inside songs."
-        MixMode.TRICKSTER -> "A trick about every 30 seconds: drops, rolls, tape stops and key lifts."
-    } + if (big) when (languages.size) {
-        0 -> ""
-        1 -> " Mostly ${languages[0]}."
-        else -> " Mostly ${languages[0]} and ${languages[1]}."
-    } else ""
     val covers = coversFor(tracks, artwork)
     val glow = coverGlow(covers.firstOrNull()?.let { artwork[it.uri] })
     val shape = RoundedCornerShape(if (big) 32.dp else 26.dp)
@@ -436,7 +428,6 @@ private fun SetCard(
                 }
             }
             GlassSegmented(MixMode.entries, mode, { it.label }, onMode, Modifier.fillMaxWidth().tourTarget("mode"), height = if (big) 44.dp else 40.dp)
-            Text(how, color = Glass.Muted, fontSize = if (big) 15.sp else 14.sp, lineHeight = if (big) 21.sp else 19.sp)
             if (name != null) OnlyBangersRow(onlyBangers, onOnlyBangers)
         }
     }
@@ -574,7 +565,7 @@ private fun SourcePicker(total: Int, folders: List<MusicFolder>, picked: MusicFo
 
 /** The one fire-coloured control on the screen, with a play mark. */
 @Composable
-private fun StartButton(label: String, enabled: Boolean, big: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun StartButton(label: String, enabled: Boolean, big: Boolean, modifier: Modifier, onClick: () -> Unit, play: Boolean = true) {
     val shape = RoundedCornerShape(30.dp)
     Row(
         modifier.fillMaxWidth().height(if (big) 60.dp else 54.dp).clip(shape)
@@ -583,7 +574,7 @@ private fun StartButton(label: String, enabled: Boolean, big: Boolean, modifier:
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (enabled) PlayIcon(Glass.OnAccent, Modifier.padding(end = 8.dp).size(18.dp))
+        if (enabled && play) PlayIcon(Glass.OnAccent, Modifier.padding(end = 8.dp).size(18.dp))
         Text(label, color = if (enabled) Glass.OnAccent else Glass.Muted, fontSize = if (big) 18.sp else 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }

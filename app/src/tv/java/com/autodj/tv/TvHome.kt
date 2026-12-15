@@ -65,7 +65,9 @@ import com.autodj.ui.ALL
 import com.autodj.ui.AmbientLight
 import com.autodj.ui.AnalysisStatus
 import com.autodj.ui.Dj
+import com.autodj.ui.BuildState
 import com.autodj.ui.DjViewModel
+import com.autodj.ui.WandGlyph
 import com.autodj.ui.FireTheDjWordmark
 import com.autodj.ui.Glass
 import com.autodj.ui.GlassSegmented
@@ -84,7 +86,7 @@ import kotlinx.coroutines.withContext
  */
 @UnstableApi
 @Composable
-fun TvHome(vm: DjViewModel, onWatch: () -> Unit, onYtMusic: () -> Unit) {
+fun TvHome(vm: DjViewModel, onWatch: () -> Unit, onYtMusic: () -> Unit, onBuildSet: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val library by vm.library.collectAsStateWithLifecycle()
@@ -140,6 +142,7 @@ fun TvHome(vm: DjViewModel, onWatch: () -> Unit, onYtMusic: () -> Unit) {
     val crates = if (!onlyBangers) allCrates else allCrates.map { (crate, _) ->
         crate to com.autodj.dj.SetShape.bangersOf(if (crate == ALL) ready else ready.filter { it.genreFamily == crate }).size
     }
+    val building by vm.setMaker.state.collectAsStateWithLifecycle()
     val families = crates.filter { it.first != ALL }
     var mixSeveral by remember { mutableStateOf(false) }
     var picks by remember { mutableStateOf(emptySet<String>()) }
@@ -212,31 +215,33 @@ fun TvHome(vm: DjViewModel, onWatch: () -> Unit, onYtMusic: () -> Unit) {
                     modifier = Modifier.padding(start = EDGE, top = 6.dp))
                 if (crates.isEmpty()) {
                     Text(
-                        if (library.isEmpty()) "Add music below to start: songs on this TV or a USB drive, or YT Music playlists."
+                        if (library.isEmpty()) "Add music below to start: songs on this TV or a USB drive, or YT Music playlists. Or have a set built for you."
                         else "Analysing your songs. Crates appear here as soon as tracks are ready.",
-                        color = Glass.Muted, fontSize = 16.sp, modifier = Modifier.padding(start = EDGE, top = 4.dp, bottom = 12.dp),
+                        color = Glass.Muted, fontSize = 16.sp, modifier = Modifier.padding(start = EDGE, top = 4.dp),
                     )
                 } else {
                     Text("Press a crate. FireTheDJ picks every song from there.", color = Glass.Muted, fontSize = 16.sp, modifier = Modifier.padding(start = EDGE))
-                    // Room around every card for it to grow and ring when the remote lands on it.
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(vertical = 16.dp, horizontal = EDGE)) {
-                        crates.forEachIndexed { i, (crate, count) ->
-                            item(key = crate) {
-                                val focus = if (!state.running && i == 0) Modifier.focusRequester(first) else Modifier
-                                val tracks = if (crate == ALL) ready else ready.filter { it.genreFamily == crate }
-                                CrateTile(
-                                    if (crate == ALL) "All genres" else crate,
-                                    if (crate == ALL) "${songs(count)} · across genres" else songs(count),
-                                    com.autodj.ui.coversFor(tracks, artwork), artwork,
-                                    Modifier.width(250.dp).height(180.dp).then(focus),
-                                ) { vm.startSet(crate) }
-                            }
-                            if (i == 0 && families.size > 1) item(key = "mix several") {
-                                CrateTile(
-                                    "Mix several", if (picks.isEmpty()) "Pick your crates" else "${picks.size} picked", emptyList(), artwork,
-                                    Modifier.width(250.dp).height(180.dp), plus = true,
-                                ) { mixSeveral = true }
-                            }
+                }
+                // Room around every card for it to grow and ring when the remote lands on it.
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(vertical = 16.dp, horizontal = EDGE)) {
+                    if (crates.isEmpty()) item(key = "build a set") { BuildTile(building, if (state.running) Modifier else Modifier.focusRequester(first), onBuildSet) }
+                    crates.forEachIndexed { i, (crate, count) ->
+                        item(key = crate) {
+                            val focus = if (!state.running && i == 0) Modifier.focusRequester(first) else Modifier
+                            val tracks = if (crate == ALL) ready else ready.filter { it.genreFamily == crate }
+                            CrateTile(
+                                if (crate == ALL) "All genres" else crate,
+                                if (crate == ALL) "${songs(count)} · across genres" else songs(count),
+                                com.autodj.ui.coversFor(tracks, artwork), artwork,
+                                Modifier.width(250.dp).height(180.dp).then(focus),
+                            ) { vm.startSet(crate) }
+                        }
+                        if (i == 0) item(key = "build a set") { BuildTile(building, Modifier, onBuildSet) }
+                        if (i == 0 && families.size > 1) item(key = "mix several") {
+                            CrateTile(
+                                "Mix several", if (picks.isEmpty()) "Pick your crates" else "${picks.size} picked", emptyList(), artwork,
+                                Modifier.width(250.dp).height(180.dp), plus = true,
+                            ) { mixSeveral = true }
                         }
                     }
                 }
@@ -279,9 +284,9 @@ private fun NowPlayingBanner(state: com.autodj.dj.EngineState, artwork: Map<Stri
                 com.autodj.ui.Artwork(artwork[deck.uri], deck.uri, deck.title, Modifier.size(96.dp).border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape), CircleShape)
                 Column(Modifier.weight(1f)) {
                     Text("NOW PLAYING" + state.crate?.let { " · ${it.uppercase()}" }.orEmpty(), color = Glass.EmberText, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, maxLines = 1)
-                    Text(com.autodj.ui.displayTitle(deck.title), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(com.autodj.ui.displayTitle(deck.title, deck.artist), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val next = when {
-                        state.mixing -> "mixing into ${state.next?.title?.let { com.autodj.ui.displayTitle(it) } ?: "the next song"}"
+                        state.mixing -> "mixing into ${state.next?.let { com.autodj.ui.displayTitle(it.title, it.artist) } ?: "the next song"}"
                         state.recipe != null && state.secondsToMix != null -> "next: ${state.recipe} in ${com.autodj.ui.formatTime(state.secondsToMix)}"
                         else -> null
                     }
@@ -320,6 +325,34 @@ private fun CrateTile(name: String, sub: String, covers: List<com.autodj.model.T
         Column(Modifier.align(Alignment.BottomStart)) {
             Text(name, color = Glass.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, color = Glass.Muted, fontSize = 16.sp, maxLines = 1)
+        }
+    }
+}
+
+/** The way in to Build me a set, and how far along it is while it works. */
+@Composable
+private fun BuildTile(state: BuildState, modifier: Modifier, onClick: () -> Unit) {
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(26.dp)
+    Column(
+        modifier.width(250.dp).height(180.dp).scale(if (focused) 1.08f else 1f)
+            .glass(shape, if (focused) Glass.FillSelected else Glass.Fill)
+            .border(if (focused) 3.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(20.dp),
+    ) {
+        Box(Modifier.size(48.dp).background(Glass.Ember, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { WandGlyph(Glass.OnAccent, 28.dp) }
+        Spacer(Modifier.weight(1f))
+        Text("Build me a set", color = Glass.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        val note = when (state) {
+            is BuildState.Building -> if (state.choosing) "Choosing the songs" else "Building · ${state.heard} of ${state.toCheck}"
+            is BuildState.Ready -> "Your set is ready"
+            else -> null
+        }
+        if (note != null) Text(note, color = Glass.Muted, fontSize = 16.sp, maxLines = 1)
+        if (state is BuildState.Building) Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(Glass.FillStrong)) {
+            Box(Modifier.fillMaxWidth(if (state.choosing) 1f else (state.heard.toFloat() / state.toCheck.coerceAtLeast(1)).coerceIn(0f, 1f)).fillMaxHeight().background(Glass.Ember))
         }
     }
 }

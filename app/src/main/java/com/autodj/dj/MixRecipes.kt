@@ -86,7 +86,7 @@ enum class Recipe(
      */
     WEAVE("Weave", cut = false, smooth = false),
 
-    /** The set opener only: two same-tempo songs start together and drop together (see [DoubleStart]). */
+    /** The set opener only: one song's beat under another's voice, then that song's own beat (see [DoubleStart]). */
     DOUBLE_START("Double start", cut = false),
 }
 

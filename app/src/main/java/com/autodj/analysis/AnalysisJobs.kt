@@ -97,7 +97,11 @@ object AnalysisJobs {
                 for ((uri, remote) in queue) {
                     // Wait for a free slot: fewer while a set plays.
                     while (running.get() >= limit()) delay(SLOT_CHECK_MS)
-                    if (uri !in wanted) continue
+                    if (uri !in wanted) {
+                        // Removed while it waited: it still counts as dealt with, or the queue would never look empty.
+                        _progress.update { Progress(it.done + 1, it.total, it.lyrics) }
+                        continue
+                    }
                     running.incrementAndGet()
                     try {
                         run(uri, remote)

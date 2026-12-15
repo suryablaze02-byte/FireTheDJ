@@ -146,9 +146,9 @@ data class EngineState(
     val energy: SetEnergy = SetEnergy.PLANNED,
     /** Whether there are songs left that Change the vibe could re-pick. */
     val canChangeVibe: Boolean = false,
-    /** During a Double start: where it is ("Double drop in 0:26"), else null. */
+    /** During a Double start: where it is ("B's beat in 0:26"), else null. */
     val doubleCue: String? = null,
-    /** During a Double start: where the two drops land, in the playing song's time. */
+    /** During a Double start: where the second song's own beat lands, in the playing song's time. */
     val doubleDropSec: Double? = null,
     /** During a Double start: when the first song is gone, in its own time. */
     val doubleEndSec: Double? = null,
@@ -181,6 +181,12 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     private var main = 0
     private val played = mutableListOf<TrackInfo>()
     private val remaining = mutableListOf<TrackInfo>()
+
+    /**
+     * The running order of a set built as a whole (see [SetBuilder]): followed song by song instead
+     * of picking as it goes. Empty for every other set, and once the listener changes its course.
+     */
+    private var planned: List<TrackInfo> = emptyList()
     private var setSize = 0
 
     /** The set's energy arc (calm opening, build, peak, release, finale); null for a set too short for one. */
@@ -234,8 +240,15 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     private var started = false
     private var paused = false
     private var baseSpeedB = 1.0
+
+    /** How far before its entry B was loaded, in its own seconds: the silent run-up of [cueIn]. */
+    private var leadSec = 0.0
+    private var cuedAt = 0L
+
+    /** How long a deck takes from play() to sound, learnt from each start. */
+    private var startLagSec = 0.1
     private var phaseErrSec = 0.0
-    private var lastAdjust = 0L
+    private val lock = PhaseLock { Log.i(TAG, it) }
     private var lastResync = 0L
     private var lastSpeedSet = 0L
     private var ticks = 0
@@ -312,8 +325,11 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         )
     }
 
-    /** Plays [tracks] in an order the engine decides as it goes. [crate] is a label for the UI. */
-    fun start(tracks: List<TrackInfo>, crate: String, mode: MixMode = MixMode.SMOOTH, energy: SetEnergy = SetEnergy.PLANNED) {
+    /**
+     * Plays [tracks] in an order the engine decides as it goes, or exactly as listed when [inOrder].
+     * [crate] is a label for the UI.
+     */
+    fun start(tracks: List<TrackInfo>, crate: String, mode: MixMode = MixMode.SMOOTH, energy: SetEnergy = SetEnergy.PLANNED, inOrder: Boolean = false) {
         stop()
         StemJobs.newSet()
         if (tracks.isEmpty()) return
@@ -330,9 +346,10 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         sidelined.addAll(tracks - playing.toSet())
         setSize = playing.size
         // Two songs at the same tempo open together when a pair fits (the Double start).
-        val double = if (playing.size >= 2) DoubleStart.find(playing, playing) else null
-        if (double == null && playing.size >= 2) Log.i(TAG, "double start: no pair · ${DoubleStart.whyNot(playing, playing)}")
-        val opener = double?.a ?: SetPlanner.opener(playing, shape = shape)
+        if (inOrder) planned = playing
+        val double = if (playing.size < 2) null else if (inOrder) DoubleStart.pair(playing[0], playing[1]) else DoubleStart.find(playing, playing)
+        if (double == null && !inOrder && playing.size >= 2) Log.i(TAG, "double start: no pair · ${DoubleStart.whyNot(playing, playing)}")
+        val opener = double?.a ?: planned.firstOrNull() ?: SetPlanner.opener(playing, shape = shape)
         remaining.addAll(playing - opener)
         main = 0
         masterBpm = opener.bpm
@@ -432,6 +449,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         history.clear()
         played.clear()
         remaining.clear()
+        planned = emptyList()
         next = null
         queue = emptyList()
         loaded = false
@@ -453,9 +471,8 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     }
 
     /**
-     * Opens the set with [d]: both decks load at their beginnings and wait until both are ready.
-     * A starts; B starts with it, or joins on the beat when A gets there (the mix's exit). The pair
-     * then plays out as a planned mix: B is the next song and takes over when A has filtered out.
+     * Opens the set with [d]: both decks load and wait until both are ready, then A starts alone and
+     * B comes in on its bar like any mix (see [cueIn]). B is the next song and takes over when A is out.
      */
     private fun startDouble(d: DoubleStart.Pair) {
         val tr = DoubleStart.plan(d, mode)
@@ -468,7 +485,8 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         lifted = true
         a.load(d.a, d.a.barTime(d.aStartBar), 1.0, tr.aPlan)
         baseSpeedB = tr.speedForB(d.a, d.b, 1.0)
-        b.load(d.b, tr.entrySec, baseSpeedB, tr.bPlan)
+        leadSec = silentLead(tr.bPlan, tr.entrySec)
+        b.load(d.b, tr.entrySec - leadSec, baseSpeedB, tr.bPlan)
         next = d.b
         plan = tr
         loaded = true
@@ -476,7 +494,15 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         Log.i(
             TAG,
             "double start: \"${d.a.title}\" from bar ${d.aStartBar} + \"${d.b.title}\" from bar ${d.bStartBar}, " +
-                "drops at ${formatSec(d.a.barTime(d.aDropBar))} (${d.runUpBars} bars in), done ${formatSec(tr.endSec)}",
+                "voice in ${formatSec(tr.exitSec)}, B's beat in ${formatSec(d.a.barTime(d.aDropBar))}, done ${formatSec(tr.endSec)}",
+        )
+        // Separating takes about as long as the music: too slow for B's first sung phrase, which the
+        // voice filter plays, but in time for its second, if it is asked for before the decks are ready.
+        val half = DoubleStart.VOICE_BARS / 2
+        val from = d.b.barTime(d.bStartBar + half) - DOUBLE_STEM_RUN_UP_SEC
+        StemJobs.request(
+            appContext, d.b.uri, d.b.title, from, d.b.barTime(d.bDropBar) + 0.5,
+            (DoubleStart.ALONE_BARS + half) * d.a.barSec - DOUBLE_STEM_RUN_UP_SEC + DOUBLE_OPEN_SEC,
         )
         refreshQueue(d.a)
         doubleJob = scope.launch {
@@ -486,14 +512,10 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             while (SystemClock.uptimeMillis() < until && plan === tr && b.track != null &&
                 listOf(a, b).any { it.player.playbackState != Player.STATE_READY }
             ) delay(20)
-            // B joining later is started by tick, like any mix, when A reaches the exit.
-            val together = d.joinBar == d.aStartBar
-            started = together
             doubleJob = null
             // During a call the set is ready but waits, paused, instead of playing over it.
             if (focus.request()) {
                 a.player.play()
-                if (together) b.player.play()
             } else {
                 paused = true
             }
@@ -581,7 +603,9 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             // The next track plays this far through the set (the opener is the first of setSize).
             val progress = (played.size + 1).toDouble() / maxOf(1, setSize - 1)
             val avoid = skippedRun.takeIf { it.size >= SetPlanner.SKIPS_TO_CHANGE }.orEmpty().toList()
-            next = SetPlanner.pickNext(ta, remaining, Random.Default, wordPlayLyrics, shape, progress, java.time.LocalTime.now().hour, avoid, energy)
+            // Three skips in a row: the plan isn't working for the room either.
+            if (avoid.isNotEmpty()) planned = emptyList()
+            next = planned.firstOrNull { it in remaining } ?: SetPlanner.pickNext(ta, remaining, Random.Default, wordPlayLyrics, shape, progress, java.time.LocalTime.now().hour, avoid, energy)
             if (avoid.isNotEmpty()) {
                 Log.i(TAG, "${avoid.size} skips in a row: changing course to \"${next?.title}\"")
                 skippedRun.clear()
@@ -646,7 +670,11 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         val next = next
         if (p != null && next != null) {
             if (!loaded && posA >= min(p.startSec, p.exitSec) - PRELOAD_SEC) {
-                b.load(next, p.entrySec, p.speedForB(ta, next, a.speed), p.bPlan, p.bPitchSemis)
+                val speedB = p.speedForB(ta, next, a.speed)
+                // A mix planned late (a skip) gets the run-up there is still time for.
+                val time = ((p.exitSec - posA) / a.speed - LOAD_SEC).coerceAtLeast(0.0) * speedB
+                leadSec = min(silentLead(p.bPlan, p.entrySec), time)
+                b.load(next, p.entrySec - leadSec, speedB, p.bPlan, p.bPitchSemis)
                 loaded = true
             }
             p.aSpeedRamp?.let { ramp ->
@@ -655,12 +683,9 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                     if (abs(s - a.speed) > 0.002 || (posA >= ramp.end && s != a.speed)) a.setSpeed(s)
                 }
             }
-            if (loaded && !started && (posA >= p.exitSec || aEnded)) {
-                baseSpeedB = p.speedForB(ta, next, a.speed)
-                b.setSpeed(baseSpeedB)
-                b.player.play()
-                started = true
-            }
+            if (loaded && !started && doubleJob == null &&
+                cueIn(a, b, posA, p.exitSec, p.entrySec, p.speedForB(ta, next, a.speed), aEnded)
+            ) started = true
             if (started) {
                 if (p.recipe == Recipe.DOUBLE_START) keepDoubleInStep(a, b, p, posA)
                 if (p.beatmatched) lockPhase(a, b, p.tempoMultiple)
@@ -813,6 +838,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
 
     private fun applyVibe(asked: AskedVibe, a: Deck, b: Deck, ta: TrackInfo, posA: Double) {
         vibeAsked = null
+        planned = emptyList()
         energy = asked.energy
         mode = asked.mode
         vibeKeep = asked.keep
@@ -981,14 +1007,13 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                     // A rewind cuts instead, straight out of its spinback.
                     val fade = if (r.cut) 0.012 else 2 * t.beatSec
                     a.plan = performancePlan(t, p, gain = listOf(Ramp(at, at + fade, 1f, 0f, Law.CONSTANT_POWER)))
-                    b.load(t, to, a.speed, performancePlan(t, p, gain = listOf(Ramp(to, to + fade, 0f, 1f, Law.CONSTANT_POWER))), a.pitchSemis)
+                    val bPlan = performancePlan(t, p, gain = listOf(Ramp(to, to + fade, 0f, 1f, Law.CONSTANT_POWER)))
+                    leadSec = min(silentLead(bPlan, to), ((at - posA) / a.speed - LOAD_SEC).coerceAtLeast(0.0) * a.speed)
+                    b.load(t, to - leadSec, a.speed, bPlan, a.pitchSemis)
                     replayState = ReplayState.LOADED
                 }
             }
-            ReplayState.LOADED -> if (posA >= at) {
-                baseSpeedB = a.speed
-                b.setSpeed(baseSpeedB)
-                b.player.play()
+            ReplayState.LOADED -> if (cueIn(a, b, posA, at, to, a.speed, aEnded = false)) {
                 replayState = ReplayState.PLAYING
                 Log.i(TAG, "${if (r.cut) "rewind" else "hook replay"} in \"${t.title}\": ${formatSec(at)} → back to ${formatSec(to)}")
             }
@@ -1030,7 +1055,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     }
 
     /**
-     * During a Double start's run-up, puts B back where it should be against A when it is off by
+     * While a Double start's second voice sings, puts B back where it should be against A when it is off by
      * more than phase lock can fix (it joined late after a slow or failed stream), so the drops
      * still land together. Never in the bar before the drop, where a jump would be heard.
      */
@@ -1046,7 +1071,9 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         if (abs(off) < RESYNC_SEC) return
         lastResync = now
         Log.i(TAG, "double start: B off by %.2f s, back in step".format(off))
-        b.player.seekTo((want * 1000).toLong())
+        b.seek(want)
+        b.setSpeed(baseSpeedB)
+        lock.reset(now)
     }
 
     /** Applies the performance's speed lane (master-tempo glide, tempo push), rate-limited. */
@@ -1064,13 +1091,71 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     }
 
     /**
-     * Compares where each deck is within its beat and nudges B's speed to close the gap.
-     * Players start with some latency, so this is what actually lines the kicks up.
+     * How long B can play before [entrySec] without being heard: as far as its song goes back, if
+     * its plan keeps it at zero there and no effect is running (their tails would be heard).
+     */
+    private fun silentLead(plan: FxPlan, entrySec: Double): Double {
+        val lead = min(SILENT_LEAD_SEC, entrySec)
+        val quiet = plan.gain.at(entrySec - 0.001) == 0f &&
+            plan.events.none { it.start < entrySec - 0.001 && it.end > entrySec - lead - LEAD_CLEAR_SEC }
+        return if (quiet) lead else 0.0
+    }
+
+    /**
+     * Brings B in so it is at [entrySec] exactly when A is at [exitSec], the way a DJ lines the
+     * next record up in the headphones: B starts [leadSec] early, silent (its plan opens the fader
+     * at its entry), and is put in step before anyone hears it. A song that enters on its very
+     * first beat has nothing to play early; it starts ahead by the deck's own start-up time.
+     * True once B is in.
+     */
+    private fun cueIn(a: Deck, b: Deck, posA: Double, exitSec: Double, entrySec: Double, speedB: Double, aEnded: Boolean): Boolean {
+        val now = SystemClock.uptimeMillis()
+        val untilIn = if (aEnded) 0.0 else (exitSec - posA) / a.speed
+        val due = untilIn <= 0
+        if (!b.player.playWhenReady) {
+            if (!due && untilIn > leadSec / speedB + startLagSec) return false
+            b.setSpeed(speedB)
+            b.player.play()
+            cuedAt = now
+            lock.reset(now)
+        }
+        val posB = b.positionSec
+        val moved = posB - (entrySec - leadSec)
+        if (cuedAt != 0L && moved > 0.03) {
+            val lag = (now - cuedAt) / 1000.0 - moved / b.speed
+            if (lag in 0.0..MAX_START_LAG_SEC) startLagSec = (startLagSec + lag) / 2
+            cuedAt = 0L
+        }
+        val off = (posB - (entrySec - untilIn * speedB)) / speedB
+        if (due) {
+            // Not there (the stream was late, or A ended early): in from its entry now, not silence.
+            if (off < -MAX_CUE_OFF_SEC) b.seek(entrySec)
+            Log.i(TAG, "cue: \"${b.track?.title}\" in ${"%+.0f".format(off * 1000)} ms off, after ${"%.1f".format(leadSec)} s silent (start-up ${"%.0f".format(startLagSec * 1000)} ms)")
+            baseSpeedB = speedB
+            b.setSpeed(speedB)
+            lock.reset(now)
+            return true
+        }
+        if (!b.player.isPlaying) return false
+        if (abs(off) > MAX_CUE_OFF_SEC && untilIn > 2 && now - lastResync > RESYNC_MS) {
+            lastResync = now
+            b.seek(entrySec - (untilIn - startLagSec) * speedB)
+            b.setSpeed(speedB)
+            lock.reset(now)
+            return false
+        }
+        // Any nudge is over, and B at its own speed, before it is heard.
+        b.setSpeed(speedB * lock.step(now, off, LOCKED_SEC, 0.1, byMs = now + (untilIn * 1000).toLong()))
+        return false
+    }
+
+    /**
+     * Compares where each deck is within its beat and nudges B's speed to close the gap. B comes
+     * in already lined up ([cueIn]); this holds it there, and is quicker while B is barely audible.
      */
     private fun lockPhase(a: Deck, b: Deck, multiple: Double) {
         val now = SystemClock.uptimeMillis()
-        if (now - lastAdjust < ADJUST_MS) return
-        lastAdjust = now
+        if (!a.player.isPlaying || !b.player.isPlaying) return
         val ta = a.track ?: return
         val tb = b.track ?: return
         val unitA = max(1.0, 1 / multiple)
@@ -1081,11 +1166,8 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         if (diff >= 0.5) diff -= 1 else if (diff < -0.5) diff += 1
         val errSec = diff * unitA * ta.beatSec / a.speed
         phaseErrSec = errSec
-        // Coarse steps: every speed change makes ExoPlayer drain and restart its time stretcher,
-        // so the speed only changes when the correction needed moves by a whole step.
-        val raw = if (abs(errSec) < 0.008) 0.0 else (-errSec / 1.5).coerceIn(-0.05, 0.05)
-        val correction = (raw / LOCK_STEP).roundToInt() * LOCK_STEP
-        b.setSpeed(baseSpeedB * (1 + correction))
+        val faint = b.plan.gain.at(b.positionSec) < 0.15f
+        b.setSpeed(baseSpeedB * if (faint) lock.step(now, errSec, LOCKED_SEC, 0.1) else lock.step(now, errSec, HEARD_OFF_SEC, 0.03))
     }
 
     private fun formatSec(sec: Double): String {
@@ -1165,6 +1247,30 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     }
 
     /**
+     * Gives a set that is playing in order the rest of its order: [order] is the whole set, what has
+     * played included. The song playing and one already lined up stay. False, with nothing changed,
+     * when the set is no longer playing in order (stopped, or the listener changed its course).
+     */
+    fun followOrder(order: List<TrackInfo>): Boolean {
+        if (loop == null || planned.isEmpty()) return false
+        val current = decks[main].track ?: return false
+        val heard = (played + current + listOfNotNull(next)).mapTo(HashSet()) { it.uri }
+        val ahead = order.filter { it.uri !in heard }
+        planned = ahead
+        remaining.clear()
+        next?.let { remaining += it }
+        remaining.addAll(ahead)
+        setSize = played.size + 1 + remaining.size
+        shape = SetShape.forSet(played + current + remaining)
+        refreshQueue(current)
+        publish()
+        return true
+    }
+
+    /** What a set has played and can no longer change: the songs heard, the one playing, the one lined up. */
+    fun settled(): List<TrackInfo> = played + listOfNotNull(decks[main].track, next)
+
+    /**
      * Takes the songs [drop] picks out of the songs still to come (a hidden song). The song
      * playing and the one already lined up stay: the playing one leaves by [skip].
      */
@@ -1183,7 +1289,12 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         queueJob?.cancel()
         val n = next
         val hour = java.time.LocalTime.now().hour
-        val ahead = if (n != null) {
+        val ahead = if (planned.isNotEmpty()) {
+            val order = planned.filter { it in remaining && it != n }
+            val rest = remaining.filter { it != n && it !in order }
+            val last = order.lastOrNull() ?: n ?: current
+            listOfNotNull(n) + order + SetPlanner.upcoming(last, rest, shape, played.size + order.size + 1, setSize, hour, energy)
+        } else if (n != null) {
             listOf(n) + SetPlanner.upcoming(n, remaining - n, shape, played.size + 1, setSize, hour, energy)
         } else {
             SetPlanner.upcoming(current, remaining, shape, played.size, setSize, hour, energy)
@@ -1268,12 +1379,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     /** Where a Double start is: counting down to the drop, then to A's way out. */
     private fun doubleCue(p: Transition, posA: Double, speed: Double): String {
         val drop = p.phases.getOrNull(1)?.startSec ?: p.startSec
-        val out = p.phases.getOrNull(2)?.startSec ?: p.endSec
-        return when {
-            posA < drop -> "Double drop in ${formatSec((drop - posA) / speed)}"
-            posA < out -> "Both dropping · A out in ${formatSec((out - posA) / speed)}"
-            else -> "A filtering out"
-        }
+        return if (posA < drop) "B's beat in ${formatSec((drop - posA) / speed)}" else "A fading out"
     }
 
     /** The two tempos as heard ("128 → 113 BPM"): B plays at its own, and A eases or ramps to it. */
@@ -1329,8 +1435,28 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         const val WORD_CUE_SEC = 8.0
         const val TICK_MS = 15L
         const val ADJUST_MS = 150L
-        const val LOCK_STEP = 0.005
-        const val PRELOAD_SEC = 8.0
+        const val PRELOAD_SEC = 14.0
+
+        /** B plays silently for up to this long before it is heard, to get in step with A. */
+        const val SILENT_LEAD_SEC = 6.0
+
+        /** No effect may run this long before that run-up: its tail would be heard. */
+        const val LEAD_CLEAR_SEC = 3.0
+
+        /** Time kept for a deck to open its song, before its run-up. */
+        const val LOAD_SEC = 1.5
+
+        /** Two kicks this close are one; once B is heard, only a gap past [HEARD_OFF_SEC] is worth a nudge. */
+        const val LOCKED_SEC = 0.008
+        const val HEARD_OFF_SEC = 0.015
+
+        /** B further out than this is moved, not nudged. */
+        const val MAX_CUE_OFF_SEC = 0.35
+        const val MAX_START_LAG_SEC = 0.6
+
+        /** B's separated voice in a Double start: the run-up to line it up, and about how long the decks take to open. */
+        const val DOUBLE_STEM_RUN_UP_SEC = 1.5
+        const val DOUBLE_OPEN_SEC = 2.0
 
         /** How long a Double start waits for both decks to be ready before starting anyway. */
         const val DOUBLE_READY_MS = 15000L
@@ -1338,7 +1464,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         /** B further than this from its place in a Double start is put back (phase lock covers less). */
         const val RESYNC_SEC = 0.12
         const val RESYNC_MS = 2000L
-        const val REPLAY_PRELOAD_SEC = 6.0
+        const val REPLAY_PRELOAD_SEC = 10.0
         const val PUBLISH_EVERY = 3
 
         /** A deck meant to be playing whose position hasn't moved for this long has stalled. */

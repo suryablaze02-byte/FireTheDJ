@@ -55,11 +55,13 @@ import kotlin.math.sin
 
 /**
  * A song title as the screen shows it, without upload clutter: "Kushi Movie Video Songs | ..." →
- * "Kushi Movie". A remix or rework keeps its bracketed name, only losing what follows a "|".
+ * "Kushi Movie". The name of its [artist] in front goes too. A remix or rework keeps its bracketed name, only losing what follows a "|".
  */
-fun displayTitle(raw: String): String =
-    if (LyricsSources.versionOf(raw) != null) raw.split('|', '｜').first().trim().ifEmpty { raw.trim() }
-    else LyricsSources.cleanTitle(raw).replace(FULL_SONG, "").trim().ifEmpty { raw.trim() }
+fun displayTitle(raw: String, artist: String = ""): String {
+    val song = LyricsSources.withoutArtist(raw, artist)
+    return if (LyricsSources.versionOf(song) != null) song.split('|', '｜').first().trim().ifEmpty { raw.trim() }
+    else LyricsSources.cleanTitle(song).replace(FULL_SONG, "").trim().ifEmpty { raw.trim() }
+}
 
 /** "Song Full Song …" and the "Song With" left of "Song With Lyrics": the lyrics cleaner keeps them, the screen doesn't need them. */
 private val FULL_SONG = Regex("""\s+full\s+songs?\b.*$|\s+song\s+with\s*$""", RegexOption.IGNORE_CASE)

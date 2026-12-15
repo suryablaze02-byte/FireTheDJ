@@ -119,7 +119,7 @@ fun NowPlayingScreen(
     val label = state.crate.orEmpty()
     val source = label.substringBeforeLast(" · ", "")
     val genre = label.substringAfterLast(" · ")
-    // A Double start: the second song plays under this one from the first beat, so both are shown.
+    // A Double start: the second song's voice is over this one's beat, so both are shown.
     val partner = state.next?.takeIf { state.doubleCue != null }
     val dropped = state.doubleDropSec?.let { deck.positionSec >= it } ?: false
     val dark = LocalGlassDark.current
@@ -158,10 +158,10 @@ fun NowPlayingScreen(
             // A Double start: A on the left, B on the right, mirrored, under the two waveforms.
             // Like and dislike wait until it is over.
             if (partner != null) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                DeckRow("A", colorA, deck.title, if (dropped) "vocal out · filtering away" else deck.artist, tablet, Alignment.Start, Modifier.weight(1f))
-                DeckRow("B", colorB, partner.title, if (dropped) "bass and vocal now" else "waiting for the drop", tablet, Alignment.End, Modifier.weight(1f))
+                DeckRow("A", colorA, displayTitle(deck.title, deck.artist), if (dropped) "fading out" else "the beat", tablet, Alignment.Start, Modifier.weight(1f))
+                DeckRow("B", colorB, displayTitle(partner.title, partner.artist), if (dropped) "its own beat now" else "the voice", tablet, Alignment.End, Modifier.weight(1f))
             } else Column(Modifier.weight(1f)) {
-                Text(displayTitle(deck.title), color = Glass.Text, fontSize = if (tablet) 38.sp else 24.sp, lineHeight = if (tablet) 43.sp else 29.sp,
+                Text(displayTitle(deck.title, deck.artist), color = Glass.Text, fontSize = if (tablet) 38.sp else 24.sp, lineHeight = if (tablet) 43.sp else 29.sp,
                     fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (deck.artist.isNotBlank()) Text(deck.artist, color = Glass.Text.copy(alpha = 0.9f), fontSize = if (tablet) 20.sp else 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -312,7 +312,7 @@ private const val WAVE_AHEAD = 32
 /**
  * A Double start as two waveforms, A above B, scrolling past a playhead a third of the way in. Both run at
  * one tempo, so the drop (the orange dashed line) comes in on both at once and reaches the playhead
- * together. B is faint until its drop (it is only a bed); after the drop A fades. Each beat's bar is
+ * together; after it A fades. Each beat's bar is
  * its bar's energy, accented on the downbeat.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -349,7 +349,7 @@ private fun DoubleWaves(
                     }
                     Canvas(
                         Modifier.weight(1f).height(84.dp).clip(RoundedCornerShape(12.dp)).background(Glass.Fill)
-                            .semantics { contentDescription = "Waveform of ${t.title}; the double drop is marked" },
+                            .semantics { contentDescription = "Waveform of ${t.title}; the second song's beat is marked" },
                     ) {
                         tick // redraw every frame
                         val beatW = size.width / (WAVE_BEHIND + WAVE_AHEAD)
@@ -399,15 +399,15 @@ private fun DeckRow(tag: String, color: Color, title: String, role: String, tabl
     Column(modifier, horizontalAlignment = align, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(tag, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(color).padding(horizontal = 6.dp, vertical = 1.dp))
-        Text(displayTitle(title), color = Glass.Text, fontSize = if (tablet) 22.sp else 18.sp, fontWeight = FontWeight.ExtraBold,
+        Text(title, color = Glass.Text, fontSize = if (tablet) 22.sp else 18.sp, fontWeight = FontWeight.ExtraBold,
             textAlign = textAlign, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (role.isNotBlank()) Text(role, color = Glass.Muted, fontSize = 13.sp, textAlign = textAlign, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /**
- * A Double start's progress: one lane per song. Before the drop both fill towards it, B faint
- * (it is only a bed); from the drop both are full, B bright and A fading.
+ * A Double start's progress: one lane per song. Both fill towards the drop, B (only a
+ * voice so far) fainter; from the drop B is bright and A fades.
  */
 @Composable
 private fun DoubleLanes(state: EngineState, positionSec: Double, dropped: Boolean, colorA: Color, colorB: Color) {
@@ -424,7 +424,7 @@ private fun DoubleLanes(state: EngineState, positionSec: Double, dropped: Boolea
             }
             // The drop, where both lanes meet.
             Box(Modifier.offset(x = maxWidth * drop - 1.5.dp).width(3.dp).height(21.dp).background(Glass.Ember, RoundedCornerShape(2.dp))
-                .semantics { contentDescription = "Double drop at ${state.doubleDropSec?.let { formatTime(it) }.orEmpty()}" })
+                .semantics { contentDescription = "Second song's beat at ${state.doubleDropSec?.let { formatTime(it) }.orEmpty()}" })
         }
         Row(Modifier.fillMaxWidth()) {
             Text(formatTime(positionSec), color = Glass.Muted, fontSize = 12.sp)
@@ -481,7 +481,7 @@ private fun UpNext(state: EngineState, artwork: Map<String, String>, modifier: M
                 Text(line, color = Glass.EmberText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
-                listOf(displayTitle(next.title), next.artist).filter { it.isNotBlank() }.joinToString(" · "),
+                listOf(displayTitle(next.title, next.artist), next.artist).filter { it.isNotBlank() }.joinToString(" · "),
                 color = Glass.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -549,7 +549,7 @@ private fun QueueRow(
     ) {
         Artwork(artwork[t.uri], t.uri, t.title, Modifier.size(40.dp), RoundedCornerShape(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(displayTitle(t.title), color = Glass.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(displayTitle(t.title, t.artist), color = Glass.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(t.artist.ifBlank { null }, extra).joinToString(" · "), color = Glass.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(formatTime(t.durationSec), color = Glass.Muted, fontSize = 12.sp)

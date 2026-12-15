@@ -33,6 +33,10 @@ class FxProcessor : BaseAudioProcessor() {
     @Volatile
     var trackUri: String? = null
 
+    /** The song's level against the others' ([com.autodj.model.TrackInfo.levelTrimDb]), as a gain on everything the deck plays. */
+    @Volatile
+    var trim = 1f
+
     /** Track position the next seek flush corresponds to (where the deck was loaded). */
     @Volatile
     private var startSec = 0.0
@@ -105,8 +109,11 @@ class FxProcessor : BaseAudioProcessor() {
         watchSilence(inPeak, outPeak, samples / channels, startSec)
         spectrum.feed(floats, samples / channels, channels, startSec)
         val out = replaceOutputBuffer(remaining)
+        // After the visualizer's tap, so its picture doesn't dim with a song that is turned down.
+        val trim = trim
         for (i in 0 until samples) {
-            out.putShort((floats[i] * 32767f).coerceIn(-32768f, 32767f).toInt().toShort())
+            val x = floats[i] * trim
+            out.putShort(((if (trim > 1f) FxChain.softClip(x) else x) * 32767f).coerceIn(-32768f, 32767f).toInt().toShort())
         }
         out.flip()
     }

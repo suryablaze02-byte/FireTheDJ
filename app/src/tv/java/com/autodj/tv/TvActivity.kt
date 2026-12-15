@@ -106,9 +106,10 @@ private val TV_WHATS_NEW = listOf(
     TourStep(null, "Two new looks", "Chill Drive cruises a neon highway with fireworks on the beat, and Lo-fi Vibe's rooftop city bounces along: ◀ ▶ while the visualizer plays. Karaoke has gone; Beat Pop shows the lyrics.", since = "1.6.1"),
     TourStep(null, "Now playing on Home", "Home shows the set that's playing, with what's next; OK opens the decks. Crates show a few of their covers.", since = "2.0.0"),
     TourStep(null, "Effects and looks", "On the decks, the Effects box shows the effect playing now and every effect in the mix, with what's coming up. In the visualizer, press OK, then Up, and pick a look by its picture.", since = "2.0.0", art = com.autodj.ui.TourArt.LOOKS),
+    TourStep(null, "Build me a set", "On Home, beside All genres: pick a genre, a length and a language. FireTheDJ finds the songs, checks each one and puts the best in order.", since = "2.7.0"),
 )
 
-private enum class Page { HOME, DECKS, PLAYER, YT_MUSIC }
+private enum class Page { HOME, DECKS, PLAYER, YT_MUSIC, BUILD }
 
 @UnstableApi
 @Composable
@@ -120,7 +121,8 @@ private fun TvApp(vm: DjViewModel) {
         if (state.running) page = Page.DECKS else if (page == Page.DECKS || page == Page.PLAYER) page = Page.HOME
     }
     when (page) {
-        Page.HOME -> TvHome(vm, onWatch = { page = Page.DECKS }, onYtMusic = { page = Page.YT_MUSIC })
+        Page.HOME -> TvHome(vm, onWatch = { page = Page.DECKS }, onYtMusic = { page = Page.YT_MUSIC }, onBuildSet = { page = Page.BUILD })
+        Page.BUILD -> TvBuildSet(vm, onHome = { page = Page.HOME }, onDecks = { page = Page.DECKS })
         // Back walks home one step at a time: visualizer → decks → home.
         // The decks sit in the song's colour and the player over the visualizer: dark glass in either mode.
         Page.DECKS -> TvDecks(vm, onHome = { page = Page.HOME }, onVisualizer = { page = Page.PLAYER })

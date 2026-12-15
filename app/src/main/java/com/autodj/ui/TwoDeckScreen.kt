@@ -127,7 +127,7 @@ fun TwoDeckScreen(
             label = "DECK A", color = DeckA, labelColor = Glass.EmberText,
             status = if (state.mixing || incoming != null) "Mixing out" else "Playing",
             gain = deck.gain, live = true, only = false,
-            title = displayTitle(deck.title),
+            title = displayTitle(deck.title, deck.artist),
             details = listOfNotNull(deck.artist.ifBlank { null }, "${"%.1f".format(deck.bpm)} BPM", deck.key, languageOf(deck.uri)).joinToString(" · "),
             track = track, positionSec = deck.positionSec,
             markSec = state.exitSec, markLabel = state.exitSec?.let { "Mix out ${formatTime(it)}" },
@@ -150,7 +150,7 @@ fun TwoDeckScreen(
                     else -> "Cued"
                 },
                 gain = incoming?.gain ?: 0f, live = bLive, only = true,
-                title = displayTitle(next.title),
+                title = displayTitle(next.title, next.artist),
                 details = listOfNotNull(
                     next.artist.ifBlank { null },
                     state.tempoChange ?: "${next.bpm.roundToInt()} BPM",
@@ -388,7 +388,7 @@ internal fun ComingUp(state: EngineState, artwork: Map<String, String>, count: I
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Artwork(artwork[t.uri], t.uri, t.title, Modifier.size(38.dp), RoundedCornerShape(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(displayTitle(t.title), color = Glass.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(displayTitle(t.title, t.artist), color = Glass.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${t.bpm.roundToInt()} BPM · ${Camelot.code(t.keyPc, t.keyMinor)}", color = Glass.Muted, fontSize = 12.sp, maxLines = 1)
                 }
                 if (i == 0) Text("NEXT", color = DeckBText, fontSize = 12.sp, fontWeight = FontWeight.Bold)

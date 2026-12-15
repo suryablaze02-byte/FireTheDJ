@@ -11,19 +11,19 @@ class TourTest {
         val all = phoneWhatsNew("1.2.99", stems = true)
         assertEquals("What's new in FireTheDJ", all.first().title)
         assertEquals(
-            listOf("1.3.0", "1.4.0", "1.4.0", "1.5.0", "1.5.1", "1.6.1", "1.3.1", "1.6.0", "2.0.0", "2.0.0", "2.0.0", "2.0.0"),
+            listOf("1.3.0", "1.4.0", "1.4.0", "1.5.0", "1.5.1", "1.6.1", "1.3.1", "1.6.0", "2.0.0", "2.0.0", "2.0.0", "2.0.0", "2.7.0"),
             all.drop(1).map { it.since },
         )
-        val redesign = listOf("Your set", "Slide between tabs", "Effects, live", "Pick a look")
+        val redesign = listOf("Your set", "Slide between tabs", "Effects, live", "Pick a look", "Build me a set")
         // After seeing 1.5.1's: the new looks, stems and the redesign.
         assertEquals(listOf("Two new looks", "Stem separation") + redesign, phoneWhatsNew("1.5.1", stems = true).drop(1).map { it.title })
         // A phone that can't run stems doesn't hear about them.
         assertEquals(listOf("Two new looks") + redesign, phoneWhatsNew("1.5.2", stems = false).drop(1).map { it.title })
         assertEquals(listOf("Two new looks") + redesign, phoneWhatsNew("1.6.0", stems = true).drop(1).map { it.title })
-        // Seen 1.9's: only the redesign.
+        // Seen 1.9's: the redesign and what followed.
         assertEquals(redesign, phoneWhatsNew("1.9.2", stems = true).drop(1).map { it.title })
         // Seen everything: no tour.
-        assertTrue(phoneWhatsNew("2.0.0", stems = true).isEmpty())
+        assertTrue(phoneWhatsNew("2.7.0", stems = true).isEmpty())
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.autodj.lyrics
 
+import com.autodj.dj.SetBuilder
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -42,7 +43,7 @@ object LyricsSources {
      */
     fun find(title: String, artist: String, durationSec: Double): FoundLyrics? {
         val version = versionOf(title)
-        val t = cleanTitle(title)
+        val t = cleanTitle(withoutArtist(title, artist))
         val a = cleanArtist(artist)
         if (t.isBlank()) return null
         var failure: Throwable? = null
@@ -70,6 +71,14 @@ object LyricsSources {
         .replace(Regex("""\s+-\s+.*$"""), "")
         .replace(Regex("""\s+"""), " ")
         .trim()
+
+    /** "Paul Kalkbrenner - Azure" by Paul Kalkbrenner → "Azure". A title that starts with anything else is left alone. */
+    fun withoutArtist(title: String, artist: String): String {
+        val parts = title.split(Regex("""\s+[-–—]\s+"""), limit = 2)
+        if (parts.size < 2 || parts[1].isBlank()) return title
+        val names = SetBuilder.artistsOf(artist)
+        return if (SetBuilder.artistsOf(parts[0]).any { it in names }) parts[1] else title
+    }
 
     /** Notes that keep the original arrangement: its lyrics still line up. */
     private val SAME_ARRANGEMENT = Regex("""\b(radio|original|extended|clean|explicit|single|album|official)\b""", RegexOption.IGNORE_CASE)

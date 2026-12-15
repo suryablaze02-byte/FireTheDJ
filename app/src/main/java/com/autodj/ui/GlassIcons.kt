@@ -134,3 +134,33 @@ fun SourceGlyph(kind: SourceKind, size: Dp = 26.dp) {
         }
     }
 }
+
+/** Build me a set: a wand with two sparks. */
+@Composable
+fun WandGlyph(color: Color, size: Dp = 22.dp) {
+    Canvas(Modifier.size(size)) {
+        val u = this.size.width / 24f
+        val w = 2f * u
+        drawLine(color, Offset(4.5f * u, 19.5f * u), Offset(14 * u, 10 * u), w, StrokeCap.Round)
+        fun spark(x: Float, y: Float, r: Float) {
+            drawLine(color, Offset(x * u, (y - r) * u), Offset(x * u, (y + r) * u), w, StrokeCap.Round)
+            drawLine(color, Offset((x - r) * u, y * u), Offset((x + r) * u, y * u), w, StrokeCap.Round)
+        }
+        spark(17.5f, 6.5f, 2.8f)
+        spark(8f, 6f, 1.6f)
+        spark(19f, 16f, 1.6f)
+    }
+}
+
+/** Swap one song for another: an arrow each way. */
+@Composable
+fun SwapGlyph(color: Color, size: Dp = 20.dp) {
+    Canvas(Modifier.size(size)) {
+        val u = this.size.width / 24f
+        val p = Path().apply {
+            moveTo(4 * u, 8 * u); lineTo(18 * u, 8 * u); lineTo(14 * u, 4 * u)
+            moveTo(20 * u, 16 * u); lineTo(6 * u, 16 * u); lineTo(10 * u, 20 * u)
+        }
+        drawPath(p, color, style = Stroke(2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}

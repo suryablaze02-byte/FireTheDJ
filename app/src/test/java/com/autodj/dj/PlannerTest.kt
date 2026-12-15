@@ -51,6 +51,14 @@ class PlannerTest {
         tempoMap = tempoMap,
     )
 
+    @Test
+    fun songsAreBroughtToTheSameLevel() {
+        fun heard(db: Double) = db + track("a", 124.0, loudness = db).levelTrimDb
+        assertEquals(heard(-16.0), heard(-7.0), 1e-9)
+        // A very quiet song is only turned up so far.
+        assertEquals(4.0, track("a", 124.0, loudness = -30.0).levelTrimDb, 1e-9)
+    }
+
     private fun played(t: TrackInfo, tr: Transition) = t.barTime(if (tr.recipe.cut) tr.exitBar else tr.exitBar + 8) - t.barTime(0)
 
     @Test

@@ -2,6 +2,7 @@ package com.autodj.dj
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -28,7 +29,8 @@ import kotlin.math.pow
 
 /**
  * One turntable: an ExoPlayer with tempo control (pitch preserved) and an effects chain.
- * Volume, EQ and effects all come from the deck's [FxPlan]; the player's own volume stays at 1.
+ * Volume, EQ and effects all come from the deck's [FxPlan], on top of the song's own level
+ * ([TrackInfo.levelTrimDb]); the player's own volume stays at 1.
  */
 @UnstableApi
 class Deck(context: Context) {
@@ -109,13 +111,18 @@ class Deck(context: Context) {
         return now - lastMove
     }
 
+    /** Jumps to [sec], taking the effects' clock along: without that the plan would run out of step with the sound. */
+    fun seek(sec: Double) {
+        fx.seekTo(sec)
+        player.seekTo((sec * 1000).toLong())
+    }
+
     /** Opens the track again where it was, after a failure or a stall. */
     fun retry() {
         val pos = positionSec
         retries++
         error = null
-        fx.seekTo(pos)
-        player.seekTo((pos * 1000).toLong())
+        seek(pos)
         player.prepare()
         lastMove = android.os.SystemClock.uptimeMillis()
     }
@@ -143,6 +150,8 @@ class Deck(context: Context) {
         fx.seekTo(startSec)
         fx.plan = plan
         fx.trackUri = t.uri
+        fx.trim = 10.0.pow(t.levelTrimDb / 20).toFloat()
+        Log.i("AutoDJ", "level \"${t.title}\": ${"%.1f".format(t.loudnessDb)} dB, turned ${"%+.1f".format(t.levelTrimDb)} dB")
         // A streamed track plays from its downloaded copy when there is one.
         val source = streams.fileFor(t.uri)?.let { Uri.fromFile(it) } ?: Uri.parse(t.uri)
         player.setMediaItem(MediaItem.fromUri(source), (startSec * 1000).toLong())

@@ -286,4 +286,13 @@ class WordPlayTest {
         assertTrue(rolls.all { it.p1 <= 0.5f })
         assertEquals(0.0625f, rolls.maxBy { it.end }.p1, 1e-6f)
     }
+
+    @Test
+    fun aLeadingArtistIsNotTheTitle() {
+        assertEquals("Azure", LyricsSources.withoutArtist("Paul Kalkbrenner - Azure", "Paul Kalkbrenner"))
+        assertEquals("Jamaican (Bam Bam)", LyricsSources.withoutArtist("HUGEL, SOLTO - Jamaican (Bam Bam)", "HUGEL"))
+        // The song first, or no artist in front: left as it is.
+        assertEquals("One Kiss - Radio Edit", LyricsSources.withoutArtist("One Kiss - Radio Edit", "Dua Lipa"))
+        assertEquals("Latch", LyricsSources.withoutArtist("Latch", "Disclosure"))
+    }
 }

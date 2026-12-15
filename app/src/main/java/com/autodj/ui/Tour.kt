@@ -141,6 +141,7 @@ private val PHONE_WHATS_NEW = listOf(
     TourStep("tabbar", "Slide between tabs", "Press and slide along the tab bar: the glass follows your finger and opens the tab you let go on.", since = "2.0.0"),
     TourStep("tab_now", "Effects, live", "Sideways, the Effects box shows the effect playing now, what's next and every effect in the mix. Mix and Music show the set in a mini player.", since = "2.0.0"),
     TourStep(null, "Pick a look", "The visualizer's looks are pictures now: tap the screen while one plays and choose.", since = "2.0.0", art = TourArt.LOOKS),
+    TourStep(null, "Build me a set", "On Mix: pick a genre, a length and a language. FireTheDJ finds the songs, checks each one and puts the best in order.", since = "2.7.0"),
 )
 
 /**
