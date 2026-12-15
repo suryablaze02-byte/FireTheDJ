@@ -516,7 +516,7 @@ class ClubScene : Scene {
     }
 
     private companion object {
-        val ON_TV = com.autodj.BuildConfig.FLAVOR == "tv"
+        val ON_TV = com.autodj.BuildConfig.FLAVOR_device == "tv"
         const val LED_W = 64
         const val LED_H = 26
         const val WING_STEPS = 8

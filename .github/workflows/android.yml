@@ -21,7 +21,7 @@ jobs:
       - name: Unit tests and debug build
         run: |
           chmod +x gradlew
-          ./gradlew testPhoneFullDebugUnitTest assemblePhoneFullDebug assembleTvFullDebug --no-daemon
+          ./gradlew testPhoneFullDebugUnitTest testTvFullDebugUnitTest assemblePhoneFullDebug assembleTvFullDebug --no-daemon
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

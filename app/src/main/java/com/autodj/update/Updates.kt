@@ -64,7 +64,7 @@ object Updates {
     val current: String get() = BuildConfig.VERSION_NAME
 
     /** The APK in each release for this app: FireTheDJ-v1.2.0.apk or FireTheDJ-TV-v1.2.0.apk. */
-    private val apkPrefix get() = if (BuildConfig.FLAVOR == "tv") "FireTheDJ-TV-v" else "FireTheDJ-v"
+    internal val apkPrefix get() = if (BuildConfig.FLAVOR_device == "tv") "FireTheDJ-TV-v" else "FireTheDJ-v"
 
     fun autoCheckEnabled(context: Context) = prefs(context).getBoolean("auto", true)
     fun setAutoCheck(context: Context, on: Boolean) = prefs(context).edit().putBoolean("auto", on).apply()

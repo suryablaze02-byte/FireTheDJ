@@ -14,6 +14,19 @@ object Changelog {
 
     val versions = listOf(
         Version(
+            "2.7.1",
+            "The TV app can update itself again.",
+            listOf(
+                Section(
+                    "Fixes",
+                    listOf(
+                        Change("TV updates", "Updating from Settings failed on the TV since 2.4.1 because it fetched the phone app. Install this version on the TV by hand once; later updates work from Settings again."),
+                        Change("Word play", "Mixing on a word two songs share works again on the phone. It had been off since 2.4.1."),
+                    ),
+                ),
+            ),
+        ),
+        Version(
             "2.7.0",
             "Build me a set: pick a genre and a length, and FireTheDJ finds the songs. On the phone and the TV.",
             listOf(

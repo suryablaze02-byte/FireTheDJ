@@ -1,0 +1,3 @@
+2.7.1
+- The TV app can update itself again.
+- Mixing on a word two songs share works again on the phone.

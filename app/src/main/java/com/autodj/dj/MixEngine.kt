@@ -235,7 +235,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     private val history = mutableListOf<Recipe>()
 
     /** Timed words for planning word-play mixes: the phone app only for now; the TV shows lyrics but mixes without them. */
-    private val wordPlayLyrics: (TrackInfo) -> TimedLyrics? = if (BuildConfig.FLAVOR == "phone") LyricsStore::get else { _ -> null }
+    private val wordPlayLyrics: (TrackInfo) -> TimedLyrics? = if (BuildConfig.FLAVOR_device == "phone") LyricsStore::get else { _ -> null }
     private var loaded = false
     private var started = false
     private var paused = false
@@ -373,7 +373,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                 delay(TICK_MS)
             }
         }
-        if (BuildConfig.FLAVOR == "phone") logWordPlayChances(tracks)
+        if (BuildConfig.FLAVOR_device == "phone") logWordPlayChances(tracks)
     }
 
     /**
@@ -611,7 +611,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                 skippedRun.clear()
             }
             next?.let { nx ->
-                if (BuildConfig.FLAVOR == "phone") {
+                if (BuildConfig.FLAVOR_device == "phone") {
                     val mine = wordPlayLyrics(ta)
                     val theirs = wordPlayLyrics(nx)
                     Log.i(TAG, "next \"${nx.title}\": " + when {
@@ -660,7 +660,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                         "plan \"${ta.title}\" → \"${chosen.title}\": ${it.description} · effects ${formatSec(it.startSec)}, " +
                             "B in ${formatSec(it.exitSec)} (B from ${formatSec(it.entrySec)}), done ${formatSec(it.endSec)}",
                     )
-                    if (BuildConfig.FLAVOR == "phone") Log.i(TAG, "word play: ${TransitionPlanner.wordPlayNote}")
+                    if (BuildConfig.FLAVOR_device == "phone") Log.i(TAG, "word play: ${TransitionPlanner.wordPlayNote}")
                     separateFor(ta, chosen, it)
                     perf?.let { p -> separateTricks(a, ta, p, min(it.startSec, it.exitSec)) }
                 }

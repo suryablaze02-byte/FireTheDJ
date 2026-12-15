@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdatesTest {
+    /** Runs for both apps: the TV once fetched the phone's APK, which Android refuses as invalid. */
+    @Test
+    fun eachAppFetchesItsOwnApk() {
+        val tv = com.autodj.BuildConfig.APPLICATION_ID.removeSuffix(".debug").endsWith(".tv")
+        assertEquals(if (tv) "FireTheDJ-TV-v" else "FireTheDJ-v", Updates.apkPrefix)
+    }
+
     @Test
     fun comparesVersionsNumerically() {
         assertTrue(Updates.newer("1.2.0", "1.1.0"))
