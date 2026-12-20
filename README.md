@@ -47,7 +47,7 @@ bass swaps, echo-outs, filter sweeps, loop rolls, backspins, scratches, vocal sw
 
 #### The DJ
 - **Hands-free sets** from one genre crate or **all genres**; a different route through the same music every time.
-- **Build me a set**: pick a genre, a length (30 minutes to 4 hours) and a language; it finds songs on YouTube Music and in your library, analyses each one and puts the best in order.
+- **Build me a set**: pick genres, a length (30 minutes to 4 hours) and languages; it finds songs on YouTube Music and in your library, analyses each one and puts the best in order.
 - **Beat-matched transitions**: phrase-aligned exits and entries, tempo glide, key matching on the Camelot wheel (±2 semitones, key-locked).
 - **11 transition recipes**: bass-swap, phaser and flanger blends, filter and lo-fi fades, echo-out, gate build & drop, backspin, scratch cut, vocal swap, loop & ramp.
 - **Performs inside a track**: tempo pushes, loop-roll builds into drops, hook replays.
@@ -69,7 +69,7 @@ bass swaps, echo-outs, filter sweeps, loop rolls, backspins, scratches, vocal sw
 - **Key detection** shown in Camelot notation.
 
 #### Show & sound
-- **8 visualizers**: Club, Chill Drive, Lo-fi Vibe, Acid Trip, Neon Tunnel, Liquid Light and LED Field, plus Beat Pop with the song's lyrics. Full screen, portrait or landscape.
+- **10 visualizers**: Club, Chill Drive, Lo-fi Vibe, Acid Trip, Rabbit Hole, Neon Tunnel, Liquid Light and LED Field, plus two with the song's lyrics over its cover: Starlight flies through the words, Constellation turns them into stars. Full screen, portrait or landscape.
 - **Live mixing view**: both decks, crossfader, rate, phase error, key and every effect as it happens.
 - **Cast to a TV**: Miracast / Smart View screens show the visualizer in landscape; Chromecast & Google TV get the live mix ([how](docs/CASTING.md)).
 - **Android Auto**: pick a crate in the car and the set starts.

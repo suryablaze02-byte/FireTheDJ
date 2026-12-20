@@ -11,12 +11,12 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /** How long a set to build: its songs, and how many to choose them from. */
-enum class SetLength(val label: String, val spoken: String, val songs: Int, val checks: Int) {
-    HALF_HOUR("30 min", "30 minutes", 9, 30),
-    ONE_HOUR("1 hr", "1 hour", 18, 60),
-    TWO_HOURS("2 hr", "2 hours", 36, 100),
-    THREE_HOURS("3 hr", "3 hours", 54, 130),
-    FOUR_HOURS("4 hr", "4 hours", 72, 160),
+enum class SetLength(val phrase: String, val line: String, val label: String, val spoken: String, val songs: Int, val checks: Int) {
+    HALF_HOUR("Quick blast", "Straight to the good bit", "30 min", "30 minutes", 9, 30),
+    ONE_HOUR("Pre-party", "While everyone gets ready", "1 hr", "1 hour", 18, 60),
+    TWO_HOURS("House party", "A proper night in", "2 hr", "2 hours", 36, 100),
+    THREE_HOURS("Big night", "Dinner, dancing, one more song", "3 hr", "3 hours", 54, 130),
+    FOUR_HOURS("Till sunrise", "Nobody is going home", "4 hr", "4 hours", 72, 160),
 }
 
 /** The stretches of a set, in the order they come. */
@@ -32,8 +32,8 @@ enum class SetPart(val label: String) { WARM_UP("Warm up"), BUILD("Build"), PEAK
  * no artist more than twice in an hour. A pool that can't fill the length gives a shorter set.
  */
 class SetBuilder(songs: List<Song>) {
-    /** A song to choose from. [appeal] 0..1: how much it deserves a place (a hit, a liked song). */
-    class Song(val track: TrackInfo, val appeal: Double = 0.5, val liked: Boolean = false)
+    /** A song to choose from. [appeal] 0..1: how much it deserves a place (a hit, a liked song). [language]: the one asked for that it is sung in. */
+    class Song(val track: TrackInfo, val appeal: Double = 0.5, val liked: Boolean = false, val language: String? = null)
 
     /** A place in the finished set, and why the song is there. */
     class Pick(val track: TrackInfo, val part: SetPart, val energy: Double, val why: String)
@@ -53,6 +53,12 @@ class SetBuilder(songs: List<Song>) {
     /** What going from one song to another costs, as the planner sees it. */
     private val mix: Array<DoubleArray>
 
+    /** When the songs are of several genres, or several languages: which of them each song is (or -1). */
+    private val kinds: List<IntArray>
+
+    /** How many songs there are of each kind, for each of [kinds]. */
+    private val kindCounts: List<IntArray>
+
     /** Pairs that can open the set together (the Double start). */
     private val openings: Set<Pair<Int, Int>>
 
@@ -60,6 +66,11 @@ class SetBuilder(songs: List<Song>) {
         val ids = HashMap<String, Int>()
         artists = Array(n) { i -> artistsOf(pool[i].track.artist).map { ids.getOrPut(it) { ids.size } }.toIntArray() }
         artistCount = ids.size
+        kinds = listOf(pool.map { it.track.genreFamily }, pool.map { it.language }).mapNotNull { of ->
+            val names = of.filterNotNull().distinct()
+            if (names.size < 2) null else IntArray(n) { names.indexOf(of[it]) }
+        }
+        kindCounts = kinds.map { of -> IntArray(of.max() + 1) { k -> of.count { it == k } } }
         mix = Array(n) { a -> DoubleArray(n) { b -> if (a == b) 0.0 else SetPlanner.transitionCost(pool[a].track, pool[b].track) } }
         openings = DoubleStart.pairs(pool.map { it.track }).mapNotNullTo(HashSet()) { p ->
             val a = indexOf[p.a.uri]
@@ -170,7 +181,19 @@ class SetBuilder(songs: List<Song>) {
             }
         }
         if (from == 0 && order.size > 1 && (order[0] to order[1]) in openings) sum -= OPENING_BONUS
-        return sum + BROKEN * tooSoon(order, from, null)
+        return sum + SHARE_COST * missing(order) + BROKEN * tooSoon(order, from, null)
+    }
+
+    /** How many songs short the genres and languages asked for are of a fair part of the set each. */
+    private fun missing(order: IntArray): Int {
+        var short = 0
+        for (k in kinds.indices) {
+            val of = kinds[k]
+            val there = kindCounts[k]
+            val fair = maxOf(1, (order.size * FAIR_SHARE / there.size).toInt())
+            for (kind in there.indices) short += maxOf(0, minOf(fair, there[kind]) - order.count { of[it] == kind })
+        }
+        return short
     }
 
     /** Where [order] breaks a rule, as positions. */
@@ -264,6 +287,10 @@ class SetBuilder(songs: List<Song>) {
         private const val APPEAL_WEIGHT = 1.5
         private const val AVOID_COST = 3.0
         private const val OPENING_BONUS = 8.0
+        private const val SHARE_COST = 12.0
+
+        /** Of an even split between the genres (or languages) asked for, how much each gets at least. */
+        private const val FAIR_SHARE = 0.7
 
         /** More than any set's worth of ordinary costs per place, so a rule is only broken when nothing else is left. */
         private const val BROKEN = 60.0
@@ -301,6 +328,13 @@ class SetBuilder(songs: List<Song>) {
             }
             return if (!fits) null else if (sounds) t else t.withGenre(GenreResult(tagged ?: genre, genre, 0.8f, "online"))
         }
+
+        /**
+         * [filedUnder] for a set of several [genres]: the one it sounds like first, then the rest.
+         * [searched] and [listed] are the genres it was found by searching for, and listed in.
+         */
+        fun filedUnderAny(t: TrackInfo, genres: List<String>, storeTag: String?, searched: Set<String>, listed: Set<String>): TrackInfo? =
+            genres.sortedBy { it != t.genreFamily }.firstNotNullOfOrNull { filedUnder(t, it, storeTag, it in searched, it in listed) }
 
         /** False for store genres that say where a song is from, or nothing at all: much Punjabi rap and pop is filed under "New Age". */
         private fun namesStyle(storeTag: String, genre: String) =

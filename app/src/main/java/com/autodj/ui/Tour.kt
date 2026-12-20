@@ -129,12 +129,12 @@ private val STEMS_STEP = TourStep(
 
 /** What's new on the phone since 1.3, oldest first: each step shows once, to people who had an earlier version. */
 private val PHONE_WHATS_NEW = listOf(
-    TourStep(null, "Lyrics on screen", "Beat Pop puts the song's words on the visualizer, in time with the singing. And when two songs share a word, FireTheDJ can mix on it.", since = "1.3.0"),
+    TourStep(null, "Lyrics on screen", "Starlight puts the song's words on the visualizer, in time with the singing. And when two songs share a word, FireTheDJ can mix on it.", since = "1.3.0"),
     TourStep("mode", "Trickster, rebuilt", "A trick about every 30 seconds: bass kills that slam back on the drop, rising rolls, tape stops, key lifts, and Latin, Arabic and Indian sounds that follow each song's language.", since = "1.4.0"),
     TourStep("tab_now", "Skip", "On Now Playing, next to play: the song mixes out at its next phrase; tap again for the next bar. Headphone and car next buttons do the same.", since = "1.4.0"),
     TourStep("tab_now", "Turn it sideways", "Now Playing shows both decks, the mix and the effects as they play. There's a new look, Acid Trip, and effect names now show only on Club and LED Field.", since = "1.5.0"),
     TourStep("stream", "Stream", "YT Music and Spotify playlists on one page, with one search. Spotify songs play from YouTube, and talking intros and skits are skipped.", TourScreen.MUSIC, since = "1.5.1"),
-    TourStep("tab_now", "Two new looks", "Open the visualizer from Now Playing: Chill Drive cruises a neon highway with fireworks on the beat, and Lo-fi Vibe's rooftop city bounces along. Karaoke has gone; Beat Pop shows the lyrics.", since = "1.6.1"),
+    TourStep("tab_now", "Two new looks", "Open the visualizer from Now Playing: Chill Drive cruises a neon highway with fireworks on the beat, and Lo-fi Vibe's rooftop city bounces along. Karaoke has gone.", since = "1.6.1"),
     TourStep("settings", "Settings", "What's new for your version, analysis that keeps going in the background, and updates that download as soon as you allow them.", since = "1.3.1"),
     STEMS_STEP,
     TourStep("set", "Your set", "Mix has a new card: what the crate will make, Smooth or Trickster, and Start, together. Crates show a few of their covers now.", since = "2.0.0"),
@@ -142,6 +142,7 @@ private val PHONE_WHATS_NEW = listOf(
     TourStep("tab_now", "Effects, live", "Sideways, the Effects box shows the effect playing now, what's next and every effect in the mix. Mix and Music show the set in a mini player.", since = "2.0.0"),
     TourStep(null, "Pick a look", "The visualizer's looks are pictures now: tap the screen while one plays and choose.", since = "2.0.0", art = TourArt.LOOKS),
     TourStep(null, "Build me a set", "On Mix: pick a genre, a length and a language. FireTheDJ finds the songs, checks each one and puts the best in order.", since = "2.7.0"),
+    TourStep(null, "Two lyric looks", "Open the visualizer from Now Playing and pick Starlight to fly through the words, or Constellation to see each one become a star.", since = "2.8.0"),
 )
 
 /**

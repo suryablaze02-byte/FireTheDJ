@@ -60,6 +60,9 @@ enum class FxType(val label: String) {
     LOOP_ROLL("Loop roll"),
     SCRATCH("Scratch"),
     BACKSPIN("Backspin"),
+
+    /** The last few beats heard backwards while the song moves on underneath, so letting go lands where it would have been. */
+    SLIP_REVERSE("Slip reverse"),
     GATE("Gate"),
     TREMOLO("Tremolo"),
     FLANGER("Flanger"),
@@ -160,6 +163,7 @@ enum class FxType(val label: String) {
  * | LOOP_ROLL | | loop length, beats | |
  * | SCRATCH | | captured segment, beats | stroke period, beats |
  * | BACKSPIN | | initial reverse speed | |
+ * | SLIP_REVERSE | | | |
  * | GATE / TREMOLO | depth | period, beats | |
  * | FLANGER / PHASER | wet mix | LFO rate, Hz | |
  * | LOFI | intensity | lowest bit depth | highest decimation |

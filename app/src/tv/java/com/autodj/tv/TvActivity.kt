@@ -98,15 +98,16 @@ private val TV_TOUR = listOf(
 
 /** What's new on the TV since 1.3, oldest first: each step shows once, to TVs that had an earlier version. */
 private val TV_WHATS_NEW = listOf(
-    TourStep(null, "Lyrics on the big screen", "Beat Pop puts the song's words up in time with the singing: ◀ ▶ while the visualizer plays.", since = "1.3.0"),
+    TourStep(null, "Lyrics on the big screen", "Starlight puts the song's words up in time with the singing: ◀ ▶ while the visualizer plays.", since = "1.3.0"),
     TourStep("tv_mode", "Trickster, rebuilt", "A trick about every 30 seconds: bass kills that slam back on the drop, rising rolls, tape stops, key lifts, and sounds that follow each song's language.", since = "1.4.0"),
     TourStep(null, "Acid Trip", "A new look: a melting kaleidoscope. Effect names now show only on Club and LED Field.", since = "1.5.0"),
     TourStep("tv_add", "Stream", "YT Music and Spotify playlists, with one search across both. Spotify songs play from YouTube, and talking intros and skits are skipped.", since = "1.5.1"),
     TourStep(null, "Two decks", "Now Playing shows both decks, the mix and the effects as they play. The visualizer button takes over the screen; Back returns to the decks.", since = "1.5.1"),
-    TourStep(null, "Two new looks", "Chill Drive cruises a neon highway with fireworks on the beat, and Lo-fi Vibe's rooftop city bounces along: ◀ ▶ while the visualizer plays. Karaoke has gone; Beat Pop shows the lyrics.", since = "1.6.1"),
+    TourStep(null, "Two new looks", "Chill Drive cruises a neon highway with fireworks on the beat, and Lo-fi Vibe's rooftop city bounces along: ◀ ▶ while the visualizer plays. Karaoke has gone.", since = "1.6.1"),
     TourStep(null, "Now playing on Home", "Home shows the set that's playing, with what's next; OK opens the decks. Crates show a few of their covers.", since = "2.0.0"),
     TourStep(null, "Effects and looks", "On the decks, the Effects box shows the effect playing now and every effect in the mix, with what's coming up. In the visualizer, press OK, then Up, and pick a look by its picture.", since = "2.0.0", art = com.autodj.ui.TourArt.LOOKS),
     TourStep(null, "Build me a set", "On Home, beside All genres: pick a genre, a length and a language. FireTheDJ finds the songs, checks each one and puts the best in order.", since = "2.7.0"),
+    TourStep(null, "Two lyric looks", "While the visualizer plays, ◀ ▶ to Starlight to fly through the words, or Constellation to see each one become a star.", since = "2.8.0"),
 )
 
 private enum class Page { HOME, DECKS, PLAYER, YT_MUSIC, BUILD }

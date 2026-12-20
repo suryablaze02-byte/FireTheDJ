@@ -34,8 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Every song's analysis, for the whole process rather than one screen: it keeps going when the
  * app is closed or swiped away, kept alive by [AnalysisService] while there is work. Each song
- * is decoded once, for its beats, key and genre and for the singing its lyrics are lined up
- * with; its lyrics are fetched in the same job, so a song is ready for word play the moment
+ * is decoded once, for its beats, key and genre; its lyrics are fetched in the same job, so a song is ready for word play the moment
  * it is ready to mix.
  *
  * Up to four songs at a time when nothing plays (two on low-memory phones), two while a set
@@ -230,15 +229,15 @@ object AnalysisJobs {
                     c
                 }
             }
-            val analysed = cached?.let { TrackAnalyzer.Analysed(it, FloatArray(0)) } ?: withContext(cpu) {
-                TrackAnalyzer.analyzeWithSinging(app, Uri.parse(uri), remote, stored?.let { Uri.fromFile(it) } ?: Uri.parse(uri))
-                    .also { cache.put(it.info) }
+            val analysed = cached ?: withContext(cpu) {
+                TrackAnalyzer.analyze(app, Uri.parse(uri), remote, stored?.let { Uri.fromFile(it) } ?: Uri.parse(uri))
+                    .also { cache.put(it) }
             }
-            val info = withNonMusic(withOnlineGenre(analysed.info))
+            val info = withNonMusic(withOnlineGenre(analysed))
             // Ready to mix now; its lyrics follow in the same slot, before the next song starts.
             set(uri, Result(Status.READY, info))
             val asked = withContext(cpu) {
-                runCatching { LyricsStore.fetch(info, analysed.singing.takeIf { it.isNotEmpty() }) }
+                runCatching { LyricsStore.fetch(info) }
                     .onFailure { Log.w("AutoDJ", "lyrics for \"${info.title}\": ${it.message}") }
                     .getOrDefault(true)
             }

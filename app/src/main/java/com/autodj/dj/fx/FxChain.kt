@@ -22,7 +22,7 @@ import kotlin.math.tanh
  * effects (gates, rolls, echoes) stay on the grid however far ahead the player buffers.
  *
  * Signal flow per frame:
- * source (normal | loop roll | scratch | backspin) → bass shelf → high-pass → low-pass →
+ * source (normal | loop roll | scratch | backspin | slip reverse) → bass shelf → high-pass → low-pass →
  * gate/tremolo → lo-fi → flanger → phaser → × gain, plus echo and reverb sends that keep
  * ringing after the dry signal is cut (that is what makes an echo-out).
  */
@@ -56,7 +56,7 @@ class FxChain(val sampleRate: Int, private val channels: Int) {
     private var lastHp = Float.NaN
     private var lastLp = Float.NaN
 
-    // Recent input, for the backspin to play backwards through.
+    // Recent input, for the backspin and slip reverse to play backwards through.
     private val histFrames = (4 * sr).toInt()
     private val history = FloatArray(histFrames * channels)
     private var histWrite = 0
@@ -75,6 +75,8 @@ class FxChain(val sampleRate: Int, private val channels: Int) {
 
     private var spinOn = false
     private var spinRead = 0.0
+    private var slipOn = false
+    private var slipRead = 0
     private var brakeOn = false
     private var brakeRead = 0.0
 
@@ -129,6 +131,7 @@ class FxChain(val sampleRate: Int, private val channels: Int) {
         history.fill(0f); histWrite = 0
         capMode = null; capPos = 0; captured = 0; loopPhase = 0.0
         spinOn = false
+        slipOn = false
         brakeOn = false
         sfx.reset()
         sfxVerb.clear(); sfxTailUntil = Double.NEGATIVE_INFINITY
@@ -222,6 +225,9 @@ class FxChain(val sampleRate: Int, private val channels: Int) {
             spinOn = true
             spinRead = (histWrite - 1).toDouble()
         }
+        // Any overlap with this block, not just its middle: the crossfades at both ends must run in full.
+        val slip = p.events.firstOrNull { it.type == FxType.SLIP_REVERSE && it.end > t0 && it.start < t0 + n / sr }
+        if (slip == null) slipOn = false
         val brake = p.active(FxType.BRAKE, tMid)
         if (brake == null) {
             brakeOn = false
@@ -269,11 +275,25 @@ class FxChain(val sampleRate: Int, private val channels: Int) {
         for (k in 0 until n) {
             val idx = (offset + k) * channels
             val t = t0 + k / sr
-            for (c in 0 until channels) history[histWrite * channels + c] = buf[idx + c]
-            histWrite = (histWrite + 1) % histFrames
+            val slipping = slip != null && slip.isActive(t)
+            if (slipping && !slipOn) {
+                slipOn = true
+                slipRead = Math.floorMod(histWrite - 1, histFrames)
+            }
+            // A slip reverse reads back as far as it lasts: nothing is recorded over what it has yet to play.
+            if (!slipping) {
+                for (c in 0 until channels) history[histWrite * channels + c] = buf[idx + c]
+                histWrite = (histWrite + 1) % histFrames
+            }
 
             // Source: what the "platter" is playing right now.
             when {
+                slipping -> {
+                    // The song itself keeps arriving in buf, unheard, and is faded back in before the end.
+                    val w = min((t - slip!!.start) / SLIP_FADE, (slip.end - t) / SLIP_FADE).coerceIn(0.0, 1.0).toFloat()
+                    for (c in 0 until channels) src[c] = buf[idx + c] * (1 - w) + history[slipRead * channels + c] * w
+                    slipRead = if (slipRead == 0) histFrames - 1 else slipRead - 1
+                }
                 spin != null -> {
                     val x = ((t - spin.start) / (spin.end - spin.start)).coerceIn(0.0, 1.0)
                     spinRead -= spin.p1 * (1 - x) * (1 - x)
@@ -514,6 +534,9 @@ class FxChain(val sampleRate: Int, private val channels: Int) {
 
         /** How much of the live track keeps playing under a scratch, so the groove never stops. */
         private const val SCRATCH_BED = 0.65f
+
+        /** Crossfade into and out of a slip reverse. */
+        private const val SLIP_FADE = 0.005
 
         /** Half-width of the click-free dip at a source jump. */
         private const val EDGE_SEC = 0.008

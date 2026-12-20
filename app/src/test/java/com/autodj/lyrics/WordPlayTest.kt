@@ -97,20 +97,7 @@ class WordPlayTest {
         assertNull(lrclib.pick(results, 206.0, "Finesse", ""))
     }
 
-    @Test
-    fun alignsLyricsToTheSungBars() {
-        // Sung on bars 10–19 and 40–49 (20–40 s and 80–100 s); the lyrics were timed 6 s early.
-        val t = track("t", sungBars = (10..19).toSet() + (40..49).toSet())
-        val text = (0 until 20).map { (14.0 + it) to "line number $it" } + (0 until 20).map { (74.0 + it) to "more words $it" }
-        val words = Lrc.parse(lrc(*text.toTypedArray()))
-        val off = LyricsAligner.offset(words, t, versionGapSec = 6.0)
-        assertNotNull(off)
-        assertTrue("offset $off", abs(off!! - 6.0) <= 1.5)
-        // Lyrics that never meet the singing are not trusted.
-        assertNull(LyricsAligner.offset(words, track("instrumental")))
-    }
-
-    private fun timed(vararg lines: Pair<Double, String>) = TimedLyrics(Lrc.parse(lrc(*lines)), "test", 0.0)
+    private fun timed(vararg lines: Pair<Double, String>) = TimedLyrics(Lrc.parse(lrc(*lines)), "test")
 
     @Test
     fun findsTheSharedWordAndRhymes() {

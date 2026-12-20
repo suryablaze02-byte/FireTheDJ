@@ -39,6 +39,7 @@ import com.autodj.ui.Dj
 import com.autodj.ui.vis.AmbientVisualizer
 import com.autodj.ui.vis.VisualizerStyle
 import kotlinx.coroutines.flow.StateFlow
+import com.autodj.ui.faces
 
 /**
  * While the phone is connected to a TV as a wireless display (Miracast, Smart View, Moto Smart
@@ -48,7 +49,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 @UnstableApi
 @Composable
-fun TvPresentation(engine: MixEngine, style: StateFlow<VisualizerStyle>) {
+fun TvPresentation(engine: MixEngine, style: StateFlow<VisualizerStyle>, artwork: StateFlow<Map<String, String>>) {
     val activity = LocalContext.current as? ComponentActivity ?: return
     var display by remember { mutableStateOf(presentationDisplay(activity)) }
     // Follows TVs connecting and disconnecting.
@@ -64,7 +65,7 @@ fun TvPresentation(engine: MixEngine, style: StateFlow<VisualizerStyle>) {
     }
     val target = display ?: return
     DisposableEffect(target.displayId) {
-        val screen = VisualizerPresentation(activity, target, engine, style)
+        val screen = VisualizerPresentation(activity, target, engine, style, artwork)
         runCatching { screen.show() }
         onDispose { screen.dismiss() }
     }
@@ -82,6 +83,7 @@ private class VisualizerPresentation(
     display: Display,
     private val engine: MixEngine,
     private val style: StateFlow<VisualizerStyle>,
+    private val artwork: StateFlow<Map<String, String>>,
 ) : Presentation(activity, display) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,7 +98,7 @@ private class VisualizerPresentation(
             ComposeView(context).apply {
                 setViewTreeLifecycleOwner(activity)
                 setViewTreeSavedStateRegistryOwner(activity)
-                setContent { TvVisualizer(engine, style) }
+                setContent { TvVisualizer(engine, style, artwork) }
             },
         )
     }
@@ -105,14 +107,16 @@ private class VisualizerPresentation(
 /** The TV picture: the visualizer edge to edge, with the track in a corner. */
 @UnstableApi
 @Composable
-private fun TvVisualizer(engine: MixEngine, styleFlow: StateFlow<VisualizerStyle>) {
+private fun TvVisualizer(engine: MixEngine, styleFlow: StateFlow<VisualizerStyle>, artworkFlow: StateFlow<Map<String, String>>) {
     val state by engine.state.collectAsStateWithLifecycle()
     val style by styleFlow.collectAsStateWithLifecycle()
+    val artwork by artworkFlow.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AmbientVisualizer(engine::visual, style, Modifier.fillMaxSize())
+        AmbientVisualizer(engine::visual, style, Modifier.fillMaxSize(), songs = remember(state.current?.uri, state.incoming?.uri, artwork) { state.faces(artwork) })
         val deck = state.current
         if (deck != null) {
-            Column(Modifier.align(Alignment.BottomStart).padding(40.dp)) {
+            // The lyric looks name the song themselves.
+            if (!style.lyrics) Column(Modifier.align(Alignment.BottomStart).padding(40.dp)) {
                 Text(deck.title, color = Dj.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 val sub = listOfNotNull(deck.artist.takeIf { it.isNotBlank() }, "%.0f BPM".format(deck.bpm), "FireTheDJ")
                 Text(sub.joinToString(" · "), color = Dj.Muted, fontSize = 18.sp, maxLines = 1)

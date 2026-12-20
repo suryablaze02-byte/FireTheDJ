@@ -14,6 +14,27 @@ object Changelog {
 
     val versions = listOf(
         Version(
+            "2.8.0",
+            "Two new lyric visualizers, an easier Build me a set, and lyrics that stay in time.",
+            listOf(
+                Section(
+                    "What's new",
+                    listOf(
+                        Change("Starlight", "A new visualizer that flies you through the song's words over its cover, with stars rushing past. It replaces Beat Pop."),
+                        Change("Constellation", "A second lyric visualizer: each sung word becomes a star, and lines join them into a map."),
+                        Change("Build me a set, step by step", "On the phone, one question per screen. Pick several genres and several languages, say how long the party is in plain words, and turn on Only bangers for the hits everyone knows. Each genre and language you pick gets a fair share of the set."),
+                        Change("Slip reverse", "A new Trickster effect: the beats before some drops play backwards, and the song lands right on the drop."),
+                    ),
+                ),
+                Section(
+                    "Fixes",
+                    listOf(
+                        Change("Lyrics in time", "Many songs showed their words seconds too early or late. Lyrics now use their original timing, and only when they were made for a recording of the same length; other songs show their title instead."),
+                    ),
+                ),
+            ),
+        ),
+        Version(
             "2.7.1",
             "The TV app can update itself again.",
             listOf(

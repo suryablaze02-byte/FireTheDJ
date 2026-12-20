@@ -51,6 +51,8 @@ class Performance(
  *   an eighth under a rising high-pass, dressed with sound effects by [SfxDressing]: a build as
  *   long as the quiet run-up and a hit sized to the drop.
  *   Every other drop gets half a beat of silence before it lands.
+ * - **Slip reverse:** some drops without a roll get the four beats before them played backwards
+ *   instead, the song running on underneath so it lands on the drop (see [slipReverse]).
  * - **Hook replay:** after a sung hook's first pass, jump back and play it again.
  * - **Rewind:** otherwise, in hip-hop, bass, Latin and Indian music, the first drop is pulled
  *   up: a spinback at the end of its first 8 bars and straight back to the top of the drop.
@@ -289,6 +291,7 @@ object Performer {
             val word = lyrics?.let { wordBeforeDrop(t, it, dSec) }
             // (A word loop keeps its whole tightening: no tape stop cutting it short.)
             val setup = Math.floorMod(dressTurn + n, 3).let { if (word != null && it == 2) 1 else it }
+            val slip = if (showpiece) null else slipReverse(t, d)
             val tapeStop = setup == 2
             val rollBeat = rollBeat(t)
             val rollBar = bar * rollBeat / beat
@@ -313,9 +316,10 @@ object Performer {
             events += build
             if (build.isNotEmpty()) events += FxEvent(FxType.HIGH_PASS, dSec - 2 * rollBar, dSec, 0f, 0.55f)
             // Build as long as the quiet run-up, landing with a hit sized to the drop.
-            events += SfxDressing.build(t, d, SfxDressing.buildBars(t, d), dressTurn + n)
+            // (Not over a slip reverse, which has to be heard.)
+            if (slip == null) events += SfxDressing.build(t, d, SfxDressing.buildBars(t, d), dressTurn + n)
             events += SfxDressing.hit(t, d, dressTurn + n)
-            val setupEvent = when (setup) {
+            val setupEvent = slip ?: when (setup) {
                 0 -> FxEvent(FxType.MUTE, dSec - rollBeat / 2, dSec)
                 1 -> FxEvent(FxType.BASS_KILL, dSec - rollBar, dSec)
                 else -> FxEvent(FxType.BRAKE, dSec - 2 * rollBeat, dSec)
@@ -331,7 +335,7 @@ object Performer {
                 word != null -> "Word loop “${word.text}”"
                 else -> "Rising roll"
             }
-            val how = when (setup) {
+            val how = if (slip != null) "Slip reverse" else when (setup) {
                 0 -> "gap"
                 1 -> "bass kill"
                 else -> "tape stop"
@@ -479,7 +483,26 @@ object Performer {
         }
     }
 
-    /** Singing over the run-up that leaves Smooth's swell out. */
+    /**
+     * The four beats before the drop at bar [d] played backwards, let go just ahead of it: late
+     * would cut off its first hit. Null on half the songs, so it stays a treat, and wherever it
+     * could go wrong: singing in the two bars it touches (backwards it's gibberish), or a beat
+     * grid that isn't sure where the drop is.
+     */
+    private fun slipReverse(t: TrackInfo, d: Int): FxEvent? {
+        val dSec = t.barTime(d)
+        if (Math.floorMod(t.uri.hashCode(), 2) != 0 || t.vocalIn(d - 2, d) >= SWELL_VOICE) return null
+        if (t.tempoUnsure || !t.steadyIn(dSec - 2 * t.barSec, dSec + t.barSec) || t.beatSec > SLIP_MAX_BEAT_SEC) return null
+        return FxEvent(FxType.SLIP_REVERSE, dSec - 4 * t.beatSec, dSec - SLIP_EARLY_SEC)
+    }
+
+    /** How long before the drop a slip reverse is over. */
+    private const val SLIP_EARLY_SEC = 0.010
+
+    /** Four beats longer than this don't fit in the audio an [com.autodj.dj.fx.FxChain] remembers. */
+    private const val SLIP_MAX_BEAT_SEC = 1.0
+
+    /** Singing over the run-up that leaves Smooth's swell and Trickster's slip reverse out. */
     private const val SWELL_VOICE = 0.45
 
     /**

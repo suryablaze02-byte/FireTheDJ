@@ -160,4 +160,38 @@ class SetBuilderTest {
         assertTrue(fits(Genres.CHILL, "Electronic", listed = true))
         assertFalse(fits(Genres.CHILL, "Hard Rock", listed = true))
     }
+
+    @Test
+    fun aSetOfSeveralGenresTakesASongThatFitsAnyOfThem() {
+        fun song(sounds: String) = track("x").withGenre(GenreResult(sounds, sounds, 0.7f, "audio"))
+        val both = listOf(Genres.POP, Genres.HIPHOP)
+        fun filed(sounds: String, store: String?, found: Set<String>) =
+            SetBuilder.filedUnderAny(song(sounds), both, store, searched = found, listed = found)?.genreFamily
+
+        assertEquals(Genres.HIPHOP, filed(Genres.UNCLASSIFIED, "Hip-Hop/Rap", setOf(Genres.HIPHOP)))
+        // Found for both: the one it sounds like wins.
+        assertEquals(Genres.HIPHOP, filed(Genres.HIPHOP, null, both.toSet()))
+        assertEquals(Genres.POP, filed(Genres.POP, null, both.toSet()))
+        assertEquals("country fits neither", null, filed(Genres.UNCLASSIFIED, "Country", both.toSet()))
+    }
+
+    @Test
+    fun everyLanguageAndGenreAskedForIsHeard() {
+        // Hindi pop has far more songs, and bigger ones; English and rap still get their part.
+        val songs = crate(60).mapIndexed { i, s ->
+            val few = i % 6 == 0
+            SetBuilder.Song(
+                s.track.withGenre(GenreResult("x", if (i % 6 == 1) Genres.HIPHOP else Genres.POP, 0.9f, "tag")),
+                if (few || i % 6 == 1) 0.3 else 1.0, language = if (few) "English" else "Hindi",
+            )
+        }
+        val language = songs.associate { it.track.uri to it.language }
+        for (length in listOf(SetLength.HALF_HOUR, SetLength.ONE_HOUR)) {
+            val order = SetBuilder(songs).build(length.songs, random = Random(5))
+            check(order)
+            val part = length.songs / 3
+            assertTrue("English", order.count { language[it.uri] == "English" } >= part)
+            assertTrue("Hip-hop", order.count { it.genreFamily == Genres.HIPHOP } >= part)
+        }
+    }
 }

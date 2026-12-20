@@ -45,7 +45,7 @@ data class DeckState(
     val positionSec: Double,
     val durationSec: Double,
     val gain: Float,
-    /** The platter is being spun backwards (backspin). */
+    /** The platter is turning backwards (backspin, slip reverse). */
     val reversing: Boolean,
     /** Camelot code of the key as heard (including any key shift), e.g. "8A". */
     val key: String,
@@ -1405,7 +1405,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             positionSec = pos,
             durationSec = t.durationSec,
             gain = plan.gain.at(pos),
-            reversing = plan.active(FxType.BACKSPIN, pos) != null,
+            reversing = (plan.active(FxType.BACKSPIN, pos) ?: plan.active(FxType.SLIP_REVERSE, pos)) != null,
             key = Camelot.code(t.keyPc + pitchSemis, t.keyMinor),
             pitchSemis = pitchSemis,
         )
@@ -1481,7 +1481,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             "Reverb" to listOf(FxType.REVERB),
             "Loop roll" to listOf(FxType.LOOP_ROLL),
             "Scratch" to listOf(FxType.SCRATCH),
-            "Spin / brake" to listOf(FxType.BACKSPIN, FxType.BRAKE),
+            "Spin / brake" to listOf(FxType.BACKSPIN, FxType.SLIP_REVERSE, FxType.BRAKE),
             "Gate" to listOf(FxType.GATE),
             "Tremolo" to listOf(FxType.TREMOLO),
             "Flanger" to listOf(FxType.FLANGER),
@@ -1518,6 +1518,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                 FxType.LOOP_ROLL -> "$deck ${beats(e.p1)} beat roll"
                 FxType.SCRATCH -> "$deck baby scratch"
                 FxType.BACKSPIN -> "$deck spin-back"
+                FxType.SLIP_REVERSE -> "$deck slip reverse"
                 FxType.GATE -> "$deck ${note(e.p1)} square"
                 FxType.TREMOLO -> "$deck sine AM ${note(e.p1)}"
                 FxType.FLANGER -> "$deck ${e.p1} Hz sweep"

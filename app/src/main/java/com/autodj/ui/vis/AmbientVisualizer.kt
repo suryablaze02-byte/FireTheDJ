@@ -39,15 +39,16 @@ enum class VisualizerStyle(val label: String, val blurb: String, /** For tight s
     CLUB("Club", "Stage, LED wall and crowd", "Club"),
     DRIVE("Chill Drive", "A moonlit coast road, a lamp on every beat", "Drive"),
     LOFI("Lo-fi Vibe", "A rooftop city that bounces along", "Lo-fi"),
-    BEAT_POP("Beat Pop", "Lyrics land on the beat", "Beat Pop"),
+    STARLIGHT("Starlight", "Fly through the lyrics", "Starlight"),
+    CONSTELLATION("Constellation", "Each sung word becomes a star", "Stars"),
     RABBIT_HOLE("Rabbit Hole", "Falling down a breathing tunnel", "Rabbit"),
     ;
 
     /** Offered on the TV app: the shader looks can't hold 24 fps on a TV's graphics chip at full quality. */
     val onTv get() = this != ACID && this != RABBIT_HOLE
 
-    /** Shows the song's words over the scene ([LyricOverlay]). */
-    val lyrics get() = this == BEAT_POP
+    /** Shows the song's words and its name ([LyricScene]). */
+    val lyrics get() = this == STARLIGHT || this == CONSTELLATION
 
     fun scene(): Scene = when (this) {
         TUNNEL -> TunnelScene()
@@ -58,7 +59,8 @@ enum class VisualizerStyle(val label: String, val blurb: String, /** For tight s
         CLUB -> ClubScene()
         DRIVE -> DriveScene()
         LOFI -> LofiScene()
-        BEAT_POP -> GlowScene()
+        STARLIGHT -> LyricScene(constellation = false)
+        CONSTELLATION -> LyricScene(constellation = true)
         RABBIT_HOLE -> if (Build.VERSION.SDK_INT >= 33) ShaderScene(ShaderScene.TUNNEL) else TunnelScene()
     }
 }
@@ -74,6 +76,8 @@ fun AmbientVisualizer(
     modifier: Modifier = Modifier,
     /** Room the lyric looks leave at the bottom for an open panel. */
     lyricsClearBottom: Dp = 0.dp,
+    /** The songs playing now (two during a mix), for the lyric looks' covers and names. */
+    songs: List<SongFace> = emptyList(),
 ) {
     val state = remember { VisualState() }
     val layer = remember { EffectLayer() }
@@ -106,7 +110,7 @@ fun AmbientVisualizer(
             }
             if (state.paused) drawRect(Color.Black.copy(alpha = 0.45f))
         }
-        if (style.lyrics) LyricOverlay(state, tick, Modifier.fillMaxSize(), lyricsClearBottom)
+        if (scene is LyricScene) LyricFeed(scene, songs, lyricsClearBottom)
     }
 }
 

@@ -134,10 +134,30 @@ fun LookArt(style: VisualizerStyle, modifier: Modifier) {
                 drawRect(Color(0xFF4338CA), topLeft = Offset(0f, h * 0.5f), size = Size(w, h * 0.5f))
                 for (i in 0 until 4) drawRect(Color(0xFF312E81), topLeft = Offset(w * (0.05f + i * 0.24f), h * (0.32f + (i % 2) * 0.08f)), size = Size(w * 0.18f, h * 0.2f))
             }
-            VisualizerStyle.BEAT_POP -> {
-                drawRect(Brush.linearGradient(listOf(Color(0xFFEC4899), Color(0xFF8B5CF6))))
-                for (i in 0 until 3) drawRoundRect(Color.White.copy(alpha = 0.85f - i * 0.25f), topLeft = Offset(w * 0.18f, h * (0.3f + i * 0.16f)),
-                    size = Size(w * (0.64f - i * 0.12f), h * 0.08f), cornerRadius = CornerRadius(h * 0.04f))
+            VisualizerStyle.STARLIGHT -> {
+                // Words coming closer, and stars streaking out past them.
+                drawRect(Brush.horizontalGradient(listOf(Color(0xFF26303F), Color(0xFF8E1226), Color(0xFF8A6420), Color(0xFF16131E))))
+                val c = Offset(w / 2, h * 0.28f)
+                for (i in 0 until 8) rotate(i * 45f + 20f, c) {
+                    drawLine(Color.White.copy(alpha = 0.6f), Offset(c.x + w * 0.36f, c.y), Offset(c.x + w * 0.5f, c.y), 1.dp.toPx())
+                }
+                for (i in 0 until 3) {
+                    val s = 1f / (1 + (2 - i) * 0.8f)
+                    drawRoundRect(Color.White.copy(alpha = 0.35f + i * 0.32f), topLeft = Offset(w * (0.5f - 0.3f * s), h * (0.26f + 0.36f * s)),
+                        size = Size(w * 0.6f * s, h * 0.2f * s), cornerRadius = CornerRadius(h * 0.06f * s))
+                }
+            }
+            VisualizerStyle.CONSTELLATION -> {
+                // Four stars joined up, the newest one large and warm.
+                drawRect(Brush.linearGradient(listOf(Color(0xFF4A3420), Color(0xFF15101A))))
+                val at = listOf(Offset(w * 0.2f, h * 0.62f), Offset(w * 0.42f, h * 0.28f), Offset(w * 0.6f, h * 0.66f), Offset(w * 0.82f, h * 0.36f))
+                at.zipWithNext { a, b -> drawLine(Color.White.copy(alpha = 0.6f), a, b, 1.dp.toPx()) }
+                at.forEachIndexed { i, o ->
+                    val r = h * if (i == 3) 0.16f else 0.1f
+                    val tint = if (i == 3) Color(0xFFFFB9B0) else Color.White
+                    drawOval(tint, Offset(o.x - r, o.y - r * 0.2f), Size(r * 2, r * 0.4f))
+                    drawOval(tint, Offset(o.x - r * 0.2f, o.y - r), Size(r * 0.4f, r * 2))
+                }
             }
             VisualizerStyle.RABBIT_HOLE -> {
                 // Rings of a lattice shrinking into a dark centre.

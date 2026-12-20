@@ -8,9 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,8 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,11 +38,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -62,12 +57,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import com.autodj.analysis.Camelot
-import com.autodj.analysis.Genres
 import com.autodj.dj.SetBuilder
-import com.autodj.dj.SetLength
 import com.autodj.dj.SetPart
 import com.autodj.model.TrackInfo
-import com.autodj.remote.YouTubeStreams
 import kotlin.math.roundToInt
 
 /** The Mix tab's way in to Build me a set. */
@@ -102,15 +94,10 @@ fun BuildSetScreen(
     onBack: () -> Unit,
 ) {
     val state by maker.state.collectAsStateWithLifecycle()
-    var genre by rememberSaveable { mutableStateOf(Genres.POP) }
-    var length by rememberSaveable { mutableStateOf(SetLength.ONE_HOUR) }
-    var language by rememberSaveable { mutableStateOf<String?>(null) }
+    // Keeps the answers while a set is built, for changing them afterwards.
+    val answers = rememberSaveableStateHolder()
     when (val s = state) {
-        is BuildState.Idle -> {
-            BackHandler(onBack = onBack)
-            val ask = SetAsk(genre, length, language)
-            Setup(ask, maker, { genre = it }, { length = it }, { language = it }, { onBuild(ask) }, onBack)
-        }
+        is BuildState.Idle -> answers.SaveableStateProvider("answers") { SetQuestions(maker, artwork, onBuild, onBack) }
         is BuildState.Building -> {
             // Back leaves it building; the X stops it.
             BackHandler(onBack = onBack)
@@ -154,55 +141,6 @@ private fun Page(
             if (button != null) StartButton(button, true, false, Modifier.padding(top = 10.dp, bottom = 12.dp), onButton, play)
         }
     }
-}
-
-@UnstableApi
-@Composable
-private fun Setup(
-    ask: SetAsk, maker: SetMaker,
-    onGenre: (String) -> Unit, onLength: (SetLength) -> Unit, onLanguage: (String?) -> Unit, onBuild: () -> Unit, onBack: () -> Unit,
-) {
-    val online = remember { YouTubeStreams.supported() }
-    val note = if (online) "Uses about ${maker.megabytes(ask)} MB of data.\nSearches YouTube Music and your songs." else "Uses your songs. Finding more needs Android 13."
-    Page("Build me a set", onBack, note = note, button = "Build my set", onButton = onBuild) {
-        item { Choices("Genre", SetMaker.GENRES, ask.genre, { it }, onGenre) }
-        item {
-            Section("Length") {
-                Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SetLength.entries.forEach { l -> Chip(l.label, l.spoken, l == ask.length, Modifier.weight(1f), side = 0) { onLength(l) } }
-                }
-            }
-        }
-        item { Choices("Language", SetMaker.LANGUAGES, ask.language, { it ?: "Any" }, onLanguage) }
-    }
-}
-
-@Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, color = Glass.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-        content()
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun <T> Choices(title: String, options: List<T>, picked: T, label: (T) -> String, onPick: (T) -> Unit) = Section(title) {
-    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { o -> Chip(label(o), label(o), o == picked) { onPick(o) } }
-    }
-}
-
-@Composable
-private fun Chip(label: String, spoken: String, on: Boolean, modifier: Modifier = Modifier, side: Int = 16, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
-    Box(
-        modifier.height(48.dp).glass(shape, if (on) Glass.FireSelected else Glass.Fill)
-            .then(if (on) Modifier.border(2.dp, Glass.Ember, shape) else Modifier)
-            .selectable(on, role = Role.RadioButton, onClick = onClick).semantics { contentDescription = spoken }
-            .padding(horizontal = side.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = Glass.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.clearAndSetSemantics {}) }
 }
 
 @Composable
@@ -317,7 +255,7 @@ internal fun Summary(s: BuildState.Ready) {
     }
     Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(26.dp), Glass.FillStrong).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column {
-            Text(listOfNotNull(s.ask.genre, s.ask.language).joinToString(" · "), color = Glass.Text, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold)
+            Text(listOfNotNull(s.ask.style, s.ask.tongue).joinToString(" · "), color = Glass.Text, fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold)
             Text("${songs(s.picks.size)} · $length · ${bpms.min()}–${bpms.max()} BPM", color = Glass.Muted, fontSize = 14.sp)
             if (s.picks.size < asked.songs - 1) Text("Only this many fit without a bad mix.", color = Glass.EmberText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
         }

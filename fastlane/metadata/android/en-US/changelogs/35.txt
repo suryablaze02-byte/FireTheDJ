@@ -1,0 +1,6 @@
+2.8.0
+- Starlight: a new visualizer that flies through the song's lyrics.
+- Constellation: each sung word becomes a star.
+- Build me a set asks one question per screen; pick several genres and languages.
+- Slip reverse: a new Trickster effect before some drops.
+- Lyrics stay in time.

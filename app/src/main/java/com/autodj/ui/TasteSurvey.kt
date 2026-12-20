@@ -87,15 +87,7 @@ fun TasteSurvey(initial: Taste.Survey?, onSkip: () -> Unit, onDone: (Taste.Surve
                 if (step > 0) {
                     GlassIconButton("Back", onClick = { step-- }) { Icon(Icons.Filled.KeyboardArrowLeft, null, tint = Glass.Text) }
                 } else Spacer(Modifier.size(44.dp))
-                Row(
-                    Modifier.weight(1f).semantics { contentDescription = "Step ${step + 1} of 3" },
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    repeat(3) { i ->
-                        Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp))
-                            .background(if (i <= step) Glass.Ember else Glass.FillStrong))
-                    }
-                }
+                StepBar(step, 3, Modifier.weight(1f))
                 Box(
                     Modifier.height(44.dp).floatingGlass(RoundedCornerShape(22.dp), Glass.Fill, elevation = 4.dp)
                         .clickable(role = Role.Button, onClick = onSkip).padding(horizontal = 18.dp),
@@ -145,6 +137,16 @@ fun TasteSurvey(initial: Taste.Survey?, onSkip: () -> Unit, onDone: (Taste.Surve
                     },
                 contentAlignment = Alignment.Center,
             ) { Text(label, color = Glass.OnAccent, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/** How far along a few screens of questions are: one piece per screen, lit up to [step] (from 0). */
+@Composable
+internal fun StepBar(step: Int, of: Int, modifier: Modifier) {
+    Row(modifier.semantics { contentDescription = "Step ${step + 1} of $of" }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(of) { i ->
+            Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(if (i <= step) Glass.Ember else Glass.FillStrong))
         }
     }
 }

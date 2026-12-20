@@ -753,6 +753,37 @@ class PlannerTest {
         assertTrue(p.events.any { it.type in setOf(FxType.MUTE, FxType.BASS_KILL, FxType.BRAKE) && it.end == drop })
     }
 
+    /** The slip reverse planned for [t], if any. "b" is a song whose turn it is, "a" isn't. */
+    private fun slip(t: TrackInfo, mode: MixMode = MixMode.TRICKSTER, showpiece: Boolean = false) =
+        Performer.plan(t, entryBar = 0, startSpeed = 1.0, masterBpm = t.bpm, mode = mode, showpiece = showpiece)
+            .events.filter { it.type == FxType.SLIP_REVERSE }
+
+    @Test
+    fun aSlipReverseStartsFourBeatsBeforeTheDropAndLetsGoJustAheadOfIt() {
+        val t = track("b", 124.0)
+        val drop = t.barTime(80)
+        val e = slip(t).single()
+        assertEquals(drop - 4 * t.beatSec, e.start, 1e-9)
+        assertTrue("released ${drop - e.end} s early", drop - e.end in 0.005..0.02)
+        val p = Performer.plan(t, entryBar = 0, startSpeed = 1.0, masterBpm = 124.0, mode = MixMode.TRICKSTER, showpiece = false)
+        assertTrue(p.tricks.any { it.label == "Slip reverse · drop" && it.startSec == e.start })
+        // Nothing else takes over the song there.
+        val taking = setOf(FxType.LOOP_ROLL, FxType.MUTE, FxType.BASS_KILL, FxType.BRAKE, FxType.BACKSPIN, FxType.SCRATCH, FxType.GATE)
+        assertTrue(p.events.none { it.type in taking && it.end > e.start && it.start < e.end })
+    }
+
+    @Test
+    fun aSlipReverseIsLeftOutWhereItCouldGoWrong() {
+        assertTrue("Smooth", slip(track("b", 124.0), mode = MixMode.SMOOTH).isEmpty())
+        assertTrue("a roll's turn", slip(track("b", 124.0), showpiece = true).isEmpty())
+        assertTrue("not this song's turn", slip(track("a", 124.0)).isEmpty())
+        assertTrue("sung run-up", slip(track("b", 124.0, vocalBars = 78 until 80)).isEmpty())
+        assertTrue("no clear drop", slip(track("b", 124.0, bars = 128, outro = 112, drop = 200)).isEmpty())
+        assertTrue("unsure tempo", slip(track("b", 124.0, tempoMap = FloatArray(18) { if (it % 3 == 0) 93f else 124f })).isEmpty())
+        assertTrue("tempo moving at the drop", slip(track("b", 124.0, tempoMap = FloatArray(18) { if (it in 11..14) 118f else 124f })).isEmpty())
+        assertTrue("too slow to remember", slip(track("b", 58.0)).isEmpty())
+    }
+
     @Test
     fun aSongWhoseTempoFlipsIsPickedLastAndOnlyCutTo() {
         // Read as 124 BPM, but a third of it measures 93: the beat finder wasn't sure.

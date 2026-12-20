@@ -166,6 +166,39 @@ class FxChainTest {
     }
 
     @Test
+    fun slipReversePlaysBackwardsAndLandsWhereTheSongWouldBe() {
+        // Every sample is different, so any shift in time shows. Four beats at 120 BPM before a drop at 4 s.
+        val input = FloatArray(5 * sr) { i -> (0.4 * sin(2 * PI * (80.0 + 30.0 * i / sr) * i / sr)).toFloat() }
+        val out = run(plan(listOf(FxEvent(FxType.SLIP_REVERSE, 2.0, 3.99))), input)
+        val want = slipped(input, 2.0, 3.99)
+        for (i in input.indices) if (clearOfFades(i, 2.0, 3.99)) assertEquals("at ${i.toDouble() / sr} s", want[i], out[i], 2e-3f)
+        // At the drop, 10 ms after the release, it is already the song itself, to the sample.
+        val drop = 4 * sr
+        val off = (drop until drop + 2000).maxOf { abs(out[it] - want[it]) }
+        assertTrue("off by $off", off < 0.03f)
+        // No click at either end.
+        val jump = (1 until input.size).maxOf { abs(input[it] - input[it - 1]) }
+        assertTrue((1 until out.size).maxOf { abs(out[it] - out[it - 1]) } < jump * 1.5f)
+    }
+
+    @Test
+    fun slipReverseReachesBackFourSlowBeats() {
+        val input = FloatArray(10 * sr) { i -> (0.4 * sin(2 * PI * (80.0 + 10.0 * i / sr) * i / sr)).toFloat() }
+        val out = run(plan(listOf(FxEvent(FxType.SLIP_REVERSE, 5.0, 8.99)), beatSec = 1.0), input)
+        val want = slipped(input, 5.0, 8.99)
+        for (i in input.indices) if (clearOfFades(i, 5.0, 8.99)) assertEquals("at ${i.toDouble() / sr} s", want[i], out[i], 2e-3f)
+    }
+
+    /** [x] with the stretch [from]..[to] replaced by what came before it, backwards, through the same always-on filters. */
+    private fun slipped(x: FloatArray, from: Double, to: Double): FloatArray {
+        val a = (from * sr).toInt()
+        return run(plan(emptyList()), FloatArray(x.size) { i -> if (i >= a && i < to * sr) x[2 * a - 1 - i] else x[i] })
+    }
+
+    /** Away from the crossfades, and the moment the filters take to settle after them. */
+    private fun clearOfFades(i: Int, from: Double, to: Double) = listOf(from, to).none { i.toDouble() / sr in it - 0.006..it + 0.1 }
+
+    @Test
     fun reverbDecaysSixtyDecibelsInRt60() {
         val p = plan(
             listOf(FxEvent(FxType.REVERB, 0.0, 0.01, 1f, 1f, p1 = 1.0f)),

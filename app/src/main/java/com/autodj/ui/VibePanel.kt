@@ -84,9 +84,9 @@ fun GlassSwitch(on: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** The whole-row Only bangers switch on the phone's Mix tab. */
+/** The whole-row Only bangers switch on the phone's Mix tab, and in Build me a set. */
 @Composable
-fun OnlyBangersRow(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun OnlyBangersRow(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, hint: String = SetEnergy.BANGERS.hint) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         modifier.fillMaxWidth().height(60.dp).clip(shape).background(if (on) Glass.FireSelected else Glass.FillSelected, shape)
@@ -96,7 +96,7 @@ fun OnlyBangersRow(on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier 
     ) {
         Column(Modifier.weight(1f)) {
             Text(SetEnergy.BANGERS.label, color = Glass.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(SetEnergy.BANGERS.hint, color = Glass.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(hint, color = Glass.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         GlassSwitch(on)
     }

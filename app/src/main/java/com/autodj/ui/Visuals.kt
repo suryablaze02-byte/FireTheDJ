@@ -174,7 +174,7 @@ private fun deepCoverColour(path: String): Color? =
     coverHue(path)?.let { Color(android.graphics.Color.HSVToColor(floatArrayOf(it, 0.72f, 0.24f))) }
 
 /** The cover's strongest hue in degrees, weighted by how vivid each pixel is; null for a colourless cover. */
-private fun coverHue(path: String): Float? {
+internal fun coverHue(path: String): Float? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(path, bounds)
     var sample = 1

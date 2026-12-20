@@ -86,7 +86,7 @@ fun DjScreen(vm: DjViewModel, survey: Boolean = false, onSurveyDone: () -> Unit 
     // Casting: a wireless-display TV shows the visualizer; a Chromecast gets the mix streamed.
     var castDialog by remember { mutableStateOf(false) }
     val visualizerStyle by vm.visualizerStyle.collectAsStateWithLifecycle()
-    TvPresentation(vm.engine, vm.visualizerStyle)
+    TvPresentation(vm.engine, vm.visualizerStyle, vm.artwork)
     CastCapturePrompts(artworkFor = { uri -> vm.artwork.value[uri] })
     LaunchedEffect(visualizerStyle) { CastControl.style = visualizerStyle }
     if (castDialog) CastDialog(onClose = { castDialog = false })

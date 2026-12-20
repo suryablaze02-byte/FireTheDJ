@@ -83,6 +83,7 @@ import com.autodj.ui.StopIcon
 import com.autodj.ui.vis.AmbientVisualizer
 import com.autodj.ui.vis.VisualizerStyle
 import kotlinx.coroutines.delay
+import com.autodj.ui.faces
 
 /** How long the track card stays up after a new track starts or the look changes. */
 private const val INFO_MS = 7_000L
@@ -167,7 +168,7 @@ fun TvPlayer(vm: DjViewModel, onHome: () -> Unit, onBack: () -> Unit) {
             },
     ) {
         Crossfade(targetState = style, animationSpec = tween(900), label = "look") { look ->
-            AmbientVisualizer(vm.engine::visual, look, Modifier.fillMaxSize(), lyricsClearBottom = clear)
+            AmbientVisualizer(vm.engine::visual, look, Modifier.fillMaxSize(), lyricsClearBottom = clear, songs = remember(state.current?.uri, state.incoming?.uri, artwork) { state.faces(artwork) })
         }
 
         val deck = state.current

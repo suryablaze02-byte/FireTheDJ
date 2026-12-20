@@ -146,7 +146,10 @@ class DjViewModel(app: Application) : AndroidViewModel(app), TrackSink {
     }
 
     private val _visualizerStyle = MutableStateFlow(
-        VisualizerStyle.entries.firstOrNull { it.name == prefs.getString(KEY_VISUALIZER, null) } ?: VisualizerStyle.CLUB,
+        prefs.getString(KEY_VISUALIZER, null).let { saved ->
+            // Starlight took Beat Pop's place.
+            if (saved == "BEAT_POP") VisualizerStyle.STARLIGHT else VisualizerStyle.entries.firstOrNull { it.name == saved }
+        } ?: VisualizerStyle.CLUB,
     )
     /** The full-screen visualizer's look, remembered between sets. */
     val visualizerStyle: StateFlow<VisualizerStyle> = _visualizerStyle
@@ -343,7 +346,7 @@ class DjViewModel(app: Application) : AndroidViewModel(app), TrackSink {
         playingSet = PlayingSet(crate, folder?.uri, label)
     }
 
-    /** "Build me a set": finds, analyses and orders songs for a genre, a length and a language. */
+    /** "Build me a set": finds, analyses and orders songs for some genres, a length and some languages. */
     val setMaker = SetMaker(app, viewModelScope) { _library.value }
 
     /** The label of a built set that was started before all its songs were heard; the rest join it. */
@@ -387,9 +390,9 @@ class DjViewModel(app: Application) : AndroidViewModel(app), TrackSink {
         keepBuilt(ask, order)
         val app = getApplication<Application>()
         app.startService(Intent(app, MixService::class.java))
-        val label = "${ask.length.label} set · ${ask.genre}"
+        val label = "${ask.length.phrase} · ${ask.style}"
         val languages = _library.value.associate { it.uri to it.language }
-        _setLanguage.value = ask.language ?: Languages.ofSet(order.map { languages[it.uri] })
+        _setLanguage.value = ask.languages.singleOrNull() ?: Languages.ofSet(order.map { languages[it.uri] })
         SfxDressing.setLanguage = _setLanguage.value
         _vibeLanguages.value = emptySet()
         playingSet = null
@@ -401,7 +404,7 @@ class DjViewModel(app: Application) : AndroidViewModel(app), TrackSink {
     private fun keepBuilt(ask: SetAsk, order: List<TrackInfo>) {
         val fresh = order.mapNotNull { setMaker.remoteOf(it.uri) }
         if (fresh.isEmpty()) return
-        val what = listOfNotNull(ask.language, ask.genre).joinToString(" ")
+        val what = listOfNotNull(ask.tongue, ask.style).joinToString(" ")
         val link = "firethedj:set:$what"
         val before = remoteLibrary.playlists().firstOrNull { it.link == link }?.tracks.orEmpty()
         ingest(RemotePlaylist(link, "youtube", "built-set", "$what set", (before + fresh).distinctBy { it.streamUrl }))
@@ -420,7 +423,7 @@ class DjViewModel(app: Application) : AndroidViewModel(app), TrackSink {
                 // What has played stays in as it is, and no other version of it comes later.
                 val keys = heard.map { SetBuilder.songKey(it.title, it.artist) }.toSet()
                 val rest = songs.filter { SetBuilder.songKey(it.track.title, it.track.artist) !in keys }
-                SetBuilder(heard.map { SetBuilder.Song(it) } + rest).build(ask.length.songs, prefix = heard)
+                SetBuilder(heard.map { h -> songs.firstOrNull { it.track.uri == h.uri } ?: SetBuilder.Song(h) } + rest).build(ask.length.songs, prefix = heard)
             }
             // A new song started meanwhile: choose again from there.
             if (engine.settled() != heard) continue

@@ -178,8 +178,8 @@ class EffectLayer {
         s.active(FxType.LOOP_ROLL)?.let { (a, _) ->
             if (s.frac(s.beat / max(a.p1, 0.0625f)) < 0.18f) drawRect(Color.White.copy(alpha = 0.3f))
         }
-        // Spinback: rewind lines rolling up.
-        s.active(FxType.BACKSPIN)?.let { (a, _) ->
+        // Spinback, slip reverse: rewind lines rolling up.
+        (s.active(FxType.BACKSPIN) ?: s.active(FxType.SLIP_REVERSE))?.let { (a, _) ->
             var y = h * (1 - s.frac(t * 3f))
             repeat(6) {
                 drawRect(Color.White.copy(alpha = 0.1f * (1 - a.progress)), Offset(0f, y), Size(w, 20f))
@@ -241,6 +241,7 @@ class EffectLayer {
             FxType.LOOP_ROLL -> "LOOP ROLL"
             FxType.SCRATCH -> "SCRATCH"
             FxType.BACKSPIN -> "SPINBACK"
+            FxType.SLIP_REVERSE -> "SLIP REVERSE"
             FxType.BRAKE -> "BRAKE"
             FxType.GATE -> "STUTTER"
             FxType.TREMOLO -> "TREMOLO"

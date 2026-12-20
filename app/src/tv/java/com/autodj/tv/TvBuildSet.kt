@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -107,7 +108,7 @@ fun TvBuildSet(vm: DjViewModel, onHome: () -> Unit, onDecks: () -> Unit) {
             when (val s = build) {
                 is BuildState.Idle -> {
                     BackHandler(onBack = onHome)
-                    val ask = SetAsk(genre, length, language)
+                    val ask = SetAsk(listOf(genre), length, listOfNotNull(language))
                     Choose(ask, maker, { genre = it }, { length = it }, { language = it }) { vm.buildSet(ask) }
                 }
                 is BuildState.Building -> {
@@ -163,9 +164,9 @@ private fun Choose(ask: SetAsk, maker: SetMaker, onGenre: (String) -> Unit, onLe
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     val online = remember { YouTubeStreams.supported() }
     Title("Build me a set")
-    Choices("Genre", SetMaker.GENRES, ask.genre, { it }, { it }, first, onGenre)
+    Choices("Genre", SetMaker.GENRES, ask.genres.single(), { it }, { it }, first, onGenre)
     Choices("Length", SetLength.entries, ask.length, { it.label }, { it.spoken }, null, onLength)
-    Choices("Language", SetMaker.LANGUAGES, ask.language, { it ?: "Any" }, { it ?: "Any" }, null, onLanguage)
+    Choices("Language", listOf(null) + SetMaker.LANGUAGES, ask.languages.singleOrNull(), { it ?: "Any" }, { it ?: "Any" }, null, onLanguage)
     Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(26.dp)) {
         Pill("Build my set", Modifier.width(260.dp), main = true, onClick = onBuild)
         Text(if (online) "Uses about ${maker.megabytes(ask)} MB of data" else "Uses your songs. Finding more needs Android 13.", color = Glass.Muted, fontSize = 16.sp)
@@ -231,7 +232,8 @@ private fun Building(
                 // Only to look at: nothing here for the remote to press.
                 s.good.take(5).forEach { t ->
                     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Song(t, t.tempoAndKey, covers[t.uri], artwork[t.uri], Modifier.weight(1f))
+                        // Its own picture moves down with it as new fits come in above.
+                        key(t.uri) { Song(t, t.tempoAndKey, covers[t.uri], artwork[t.uri], Modifier.weight(1f)) }
                     }
                 }
             }

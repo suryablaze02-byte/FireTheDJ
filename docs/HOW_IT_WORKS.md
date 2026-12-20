@@ -81,6 +81,7 @@ Pick a genre, a length and a language. Songs come from the playlists YouTube Mus
 
 | Feature | Where | What it does |
 |---|---|---|
+| Lyric looks (Starlight, Constellation) | `ui/vis/LyricLooks.kt`, `ui/vis/LyricMotion.kt` | The song's timed words over its cover, drawn from the song's position: flown through one by one, or laid out as a star map. Songs without timed words show their title |
 | Wireless display (Miracast, Smart View) | `cast/TvPresentation.kt` | The TV becomes a second screen showing the chosen visualizer in landscape; Android carries the audio |
 | Chromecast / Google TV | `cast/CastControl.kt`, `cast/MixStreamer.kt`, `cast/CastStreamService.kt` | The app's own audio is captured, encoded to AAC and served on the Wi-Fi as a live stream the TV plays |
 | TV receiver page | `receiver/index.html` | Optional custom Cast receiver: plays the stream and draws the visualizers from it (see [CASTING.md](CASTING.md)) |

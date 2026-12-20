@@ -73,6 +73,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.autodj.dj.EngineState
 import com.autodj.dj.VisualFrame
 import kotlinx.coroutines.delay
+import com.autodj.ui.vis.SongFace
 
 /**
  * The club: [ClubVisualizer] edge to edge, system bars hidden, screen kept on. A tap brings
@@ -115,7 +116,7 @@ fun FullscreenVisualizer(
         Modifier.fillMaxSize().background(Color.Black)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { touches++ },
     ) {
-        AmbientVisualizer(visual, style, Modifier.fillMaxSize(), lyricsClearBottom = clear)
+        AmbientVisualizer(visual, style, Modifier.fillMaxSize(), lyricsClearBottom = clear, songs = remember(state.current?.uri, state.incoming?.uri, artwork) { state.faces(artwork) })
 
         AnimatedVisibility(controls, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
             Row(
@@ -261,6 +262,10 @@ fun EqualizerGlyph(color: Color, modifier: Modifier = Modifier.size(16.dp)) {
 }
 
 private const val CONTROLS_MS = 3500L
+
+/** The song playing, and the one mixing into it, for the lyric looks. */
+internal fun EngineState.faces(artwork: Map<String, String>): List<SongFace> =
+    listOfNotNull(current, incoming).map { SongFace(it.uri, displayTitle(it.title, it.artist), it.artist, artwork[it.uri]) }
 
 /** Sets the activity's orientation while shown, and puts the old one back after. */
 @Composable

@@ -235,6 +235,7 @@ private class Scene {
             when (fx.type) {
                 FxType.SCRATCH -> target += 18f * sin(2f * PI.toFloat() * beat)
                 FxType.BACKSPIN -> target -= 540f * (1 - (1 - fx.progress).pow(2f))
+                FxType.SLIP_REVERSE -> target -= 360f * fx.progress
                 FxType.BRAKE -> {
                     target += 25f * fx.progress
                     artAlpha = 1f - 0.5f * fx.progress
