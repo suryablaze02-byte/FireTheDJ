@@ -1,0 +1,3 @@
+2.10.1
+- Fixes for FireTheDJ on Windows: a crash as a set starts, and stutter while songs are prepared.
+- The phone and TV apps work as before.

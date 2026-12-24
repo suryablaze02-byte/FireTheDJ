@@ -14,6 +14,25 @@ object Changelog {
 
     val versions = listOf(
         Version(
+            "2.10.1",
+            "Fixes for FireTheDJ on Windows. The phone and TV apps work as before.",
+            listOf(
+                Section(
+                    "Fixed",
+                    listOf(
+                        Change("No more crash as a set starts", "On Windows, FireTheDJ could close by itself when it opened the same song twice at the same moment, usually as a set began."),
+                        Change("Less stutter on Windows", "While stems were being prepared, the app could stop for up to a tenth of a second at a time, sound included. Those stops are now much shorter."),
+                    ),
+                ),
+                Section(
+                    "Changed",
+                    listOf(
+                        Change("Tidier Now Playing on Windows", "One ring around the record instead of two, and Change the vibe opens as a box over the page, as on the phone."),
+                    ),
+                ),
+            ),
+        ),
+        Version(
             "2.10.0",
             "FireTheDJ comes to Windows, and Word play works the way a DJ does it.",
             listOf(
