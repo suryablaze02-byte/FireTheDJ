@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import com.autodj.analysis.Camelot
 import com.autodj.dj.Deck
 import com.autodj.dj.EngineState
-import com.autodj.dj.SetEnergy
 import com.autodj.dj.VisualFrame
 import com.autodj.dj.fx.FxType
 import com.autodj.dj.stems.StemJobs
@@ -89,7 +88,7 @@ private val DeckFill = Color(0xFF17171A)
 fun NowPage(
     state: EngineState, artwork: Map<String, String>, visual: () -> VisualFrame?, resting: Boolean, languageOf: (String) -> String?,
     liked: Boolean, onLike: () -> Unit, onDislike: () -> Unit,
-    onToggle: () -> Unit, onStop: () -> Unit, onSkip: () -> Unit, onFullSong: () -> Unit, onVibe: () -> Unit, onEffects: () -> Unit,
+    onToggle: () -> Unit, onStop: () -> Unit, onSkip: () -> Unit, onFullSong: () -> Unit, onVibe: () -> Unit,
 ) {
     val deck = state.current ?: return
     val track = state.set.getOrNull(state.index) ?: return
@@ -116,11 +115,9 @@ fun NowPage(
                 Column(Modifier.width(304.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     MixBox(state, mixing)
                     StemsBox(state, visual, mixing)
-                    EffectsBox(state, visual, resting, onEffects, Modifier.weight(1f))
-                    if (state.canChangeVibe || state.showsFullSong) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (state.canChangeVibe) Pill(if (state.energy == SetEnergy.PLANNED) "Change the vibe" else state.energy.label, Modifier.weight(1f), height = 40.dp, onClick = onVibe)
-                        if (state.showsFullSong) Pill("Play full song", Modifier.weight(1f), on = state.fullSong, enabled = state.canFullSong || state.fullSong, height = 40.dp, onClick = onFullSong)
-                    }
+                    EffectsBox(state, visual, resting, Modifier.weight(1f))
+                    if (state.canChangeVibe) VibeBox(state, onVibe)
+                    if (state.showsFullSong) Pill("Play full song", Modifier.fillMaxWidth(), on = state.fullSong, enabled = state.canFullSong || state.fullSong, height = 40.dp, onClick = onFullSong)
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
                         RoundButton("Stop the set", 48.dp, onClick = onStop) { StopIcon(Glass.Text, Modifier.size(20.dp)) }
                         RoundButton(if (state.paused) "Resume the set" else "Pause the set", 72.dp, fill = PlayFill, onClick = onToggle) {
@@ -155,19 +152,13 @@ private fun androidx.compose.foundation.layout.RowScope.DeckPanel(
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) {
             Box(Modifier.sizeIn(maxWidth = 330.dp, maxHeight = 330.dp).aspectRatio(1f), Alignment.Center) {
-                val at = if (track.durationSec > 0) (positionSec / track.durationSec).toFloat().coerceIn(0f, 1f) else 0f
+                // The visualizer draws its own ring; a cued song gets a plain one.
                 val rail = Ui.Edge
-                Canvas(Modifier.fillMaxSize()) {
-                    val w = 4.dp.toPx()
-                    val from = Offset(w / 2, w / 2)
-                    val box = Size(size.width - w, size.height - w)
-                    drawArc(rail, 0f, 360f, false, from, box, style = Stroke(w * 0.75f))
-                    if (live) drawArc(color, -90f, 360f * at, false, from, box, style = Stroke(w, cap = StrokeCap.Round))
-                }
-                if (live && !resting) DjVisualizer(visual, art, track.uri, title, Modifier.fillMaxSize().padding(8.dp), only = incoming, showLabels = false, glass = true)
+                if (live && !resting) DjVisualizer(visual, art, track.uri, title, Modifier.fillMaxSize(), only = incoming, showLabels = false, glass = true)
                 else {
                     // Cued, its bars low until it comes in.
                     Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+                        drawCircle(rail, size.minDimension / 2 - 1.5f * density, style = Stroke(3f * density))
                         val r0 = size.minDimension * 0.36f
                         for (i in 0 until 48) {
                             val t = i / 48f * 2f * PI.toFloat() - PI.toFloat() / 2f
@@ -294,9 +285,9 @@ private fun StemsBox(state: EngineState, visual: () -> VisualFrame?, mixing: Boo
     }
 }
 
-/** The effect playing now, or what comes next; a click opens them all. */
+/** The effect playing now, or what comes next. */
 @Composable
-private fun EffectsBox(state: EngineState, visual: () -> VisualFrame?, resting: Boolean, onOpen: () -> Unit, modifier: Modifier) {
+private fun EffectsBox(state: EngineState, visual: () -> VisualFrame?, resting: Boolean, modifier: Modifier) {
     var playing by remember { mutableStateOf<FxType?>(null) }
     LaunchedEffect(visual, resting) {
         val since = LinkedHashMap<FxType, Long>()
@@ -313,16 +304,25 @@ private fun EffectsBox(state: EngineState, visual: () -> VisualFrame?, resting: 
     val mix = state.recipe?.takeIf { state.secondsToMix != null && !state.mixing }?.let { "${it.lowercase()} in ${formatTime(state.secondsToMix ?: 0.0)}" }
     Column(
         modifier.fillMaxWidth().panel(RoundedCornerShape(22.dp), if (now != null) Color(0xFF2A1A08) else DeckFill, if (now != null) Glass.Ember else Ui.Edge)
-            .clickable(role = Role.Button, onClickLabel = "Show all effects", onClick = onOpen).padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row {
-            Line("Effects", Modifier.weight(1f), size = 14, weight = FontWeight.Bold)
-            Line(if (state.fx.isEmpty()) "All" else "All ${state.fx.size}", color = Ui.Ember, size = 14, weight = FontWeight.Bold)
-        }
+        Line("Effects", size = 14, weight = FontWeight.Bold)
         Text(now ?: "Clean", color = if (now != null) Ui.Ember else Ui.Muted, fontSize = 26.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Line((trick ?: mix)?.let { "Next: $it" } ?: "", color = Ui.Muted, size = 14)
     }
+}
+
+/** The vibe in force and the way to change it, as on the phone. */
+@Composable
+private fun VibeBox(state: EngineState, onVibe: () -> Unit) = Row(
+    Modifier.fillMaxWidth().panel(RoundedCornerShape(22.dp), DeckFill).clickable(role = Role.Button, onClickLabel = "Change the vibe", onClick = onVibe)
+        .padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+) {
+    Line("Vibe", color = Ui.Muted, size = 14, weight = FontWeight.Bold)
+    Line("${state.energy.label} · ${state.mode.label}", Modifier.weight(1f), size = 14, weight = FontWeight.Bold)
+    Line("Change", Modifier.panel(RoundedCornerShape(50), Glass.FireSelected, Glass.Ember).padding(horizontal = 14.dp, vertical = 6.dp), Glass.EmberText, 14, FontWeight.Bold)
 }
 
 @Composable

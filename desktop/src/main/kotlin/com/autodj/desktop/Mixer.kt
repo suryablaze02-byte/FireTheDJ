@@ -127,6 +127,8 @@ object Mixer {
             tap?.invoke(out)
             if (silent) out.fill(0)
             var sent = 0
+            // Every bit of sound queued has been played: the listener just heard a gap.
+            if (any && written - base > AHEAD && line.available() >= line.bufferSize) Log.w("AutoDJ", "sound: ran dry")
             while (sent < out.size) {
                 val n = line.write(out, sent, out.size - sent)
                 if (n <= 0) error("the output closed")

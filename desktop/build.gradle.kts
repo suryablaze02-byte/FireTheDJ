@@ -194,7 +194,8 @@ compose.desktop {
     application {
         mainClass = "com.autodj.desktop.MainKt"
         javaHome = javaToolchains.launcherFor(java.toolchain).get().metadata.installationPath.asFile.path
-        jvmArgs += listOf("-Xmx768m", "-XX:+UseSerialGC", "-Dfile.encoding=UTF-8")
+        // G1 tidies memory while the app runs. The serial one stopped everything, sound included, for up to 90 ms.
+        jvmArgs += listOf("-Xmx768m", "-XX:+UseG1GC", "-XX:MaxGCPauseMillis=20", "-XX:+ExplicitGCInvokesConcurrent", "-Dfile.encoding=UTF-8")
         nativeDistributions {
             packageName = "FireTheDJ"
             packageVersion = appVersion

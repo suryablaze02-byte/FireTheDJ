@@ -81,7 +81,6 @@ fun main(args: Array<String>) {
                 if (it.type == KeyEventType.Unknown && vm.engine.state.value.running) when (it.utf16CodePoint.toChar()) {
                     ' ' -> { vm.togglePause(); true }
                     'n', 'N' -> { vm.skip(); true }
-                    'e', 'E' -> { shell.effects = !shell.effects; true }
                     else -> false
                 } else if (it.type != KeyEventType.KeyDown) false
                 else when (it.key) {

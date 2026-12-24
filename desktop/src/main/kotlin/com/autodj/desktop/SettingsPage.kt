@@ -207,7 +207,7 @@ private fun PcRows(songCount: Int, onClear: () -> Unit) {
 
 @Composable
 private fun Keys() = Column(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
-    listOf(listOf("Play or pause" to "Space", "Skip song" to "N"), listOf("Effects" to "E", "Full screen" to "F11")).forEach { row ->
+    listOf(listOf("Play or pause" to "Space", "Skip song" to "N"), listOf("Full screen" to "F11")).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             row.forEach { (what, key) ->
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {

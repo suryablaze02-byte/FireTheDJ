@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.window.Dialog
 import com.autodj.analysis.FolderScanner
 import com.autodj.analysis.Genres
 import com.autodj.dj.DeckState
@@ -55,12 +56,12 @@ import com.autodj.ui.Glass
 import com.autodj.ui.LightGround
 import com.autodj.ui.LocalGlassDark
 import com.autodj.ui.MADE_FOR_YOU
-import com.autodj.ui.MixingScreenLandscape
 import com.autodj.ui.StatsScreen
 import com.autodj.ui.StreamScreen
 import com.autodj.ui.TasteSurvey
 import com.autodj.ui.UpdateBanner
-import com.autodj.ui.VibeFullScreen
+import com.autodj.ui.VibeOptions
+import com.autodj.ui.VibeRoom
 import com.autodj.ui.floatingGlass
 import com.autodj.update.UpdateState
 import com.autodj.update.Updates
@@ -77,7 +78,6 @@ private enum class Page { STREAM, STATS, SETTINGS, TASTE, BUILD_SET }
 
 /** What the window tells the screens, and hears from its keyboard. */
 class Shell(val handle: () -> Long = { 0L }) {
-    var effects by mutableStateOf(false)
     /** Minimised, or closed with the set playing on: nothing is drawn that nobody sees. */
     var resting by mutableStateOf(false)
 }
@@ -117,14 +117,13 @@ fun DesktopScreen(vm: DjViewModel, shell: Shell) {
     LaunchedEffect(hidden) { if (hidden != null) { delay(6000); hidden = null } }
     LaunchedEffect(Unit) { Updates.autoCheck(App) }
     LaunchedEffect(state.running) {
-        if (state.running) { tab = NOW_PLAYING; page = null } else { fullscreen = false; vibe = false; shell.effects = false }
+        if (state.running) { tab = NOW_PLAYING; page = null } else { fullscreen = false; vibe = false }
     }
-    LaunchedEffect(shell.effects) { if (shell.effects) { tab = NOW_PLAYING; page = null } }
-    fun go(to: Int) { tab = to; page = null; shell.effects = false }
+    fun go(to: Int) { tab = to; page = null }
     fun addFolder() { Windows.pickFolder(shell.handle(), "Choose a music folder")?.let { vm.addFolder(Uri.fromFile(it)) } }
 
     val onSong = !firstRun && state.running && state.current != null && state.set.getOrNull(state.index) != null &&
-        (shell.effects || fullscreen || tab == NOW_PLAYING && page == null)
+        (fullscreen || tab == NOW_PLAYING && page == null)
     // The decks are always dark, in either look.
     val dark = onSong || LocalGlassDark.current
     val ground = (if (dark) DarkGround else LightGround).toArgb()
@@ -157,7 +156,6 @@ fun DesktopScreen(vm: DjViewModel, shell: Shell) {
                         onFullSong = vm::toggleFullSong, style = style, onStyle = vm::setVisualizerStyle,
                     )
                 }
-                vibe && state.running -> VibeFullScreen(vm, state) { vibe = false }
                 firstRun -> FirstRun(library.size, ::addFolder) { Prefs.firstRunDone = true; firstRun = false }
                 else -> Row(Modifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Rail(tab, ::go, state.running, { fullscreen = true }, page == Page.SETTINGS, { page = Page.SETTINGS }, update != null)
@@ -198,15 +196,12 @@ fun DesktopScreen(vm: DjViewModel, shell: Shell) {
                                         importState, { vm.importPlaylist(it) }, vm::resetImport, { if (source == it) source = ALL_SOURCES; vm.removeFolder(it) }, vm::remove,
                                     )
                                     else -> if (!onSong) NothingPlaying { go(MIX) }
-                                    else if (shell.effects) {
-                                        BackHandler { shell.effects = false }
-                                        MixingScreenLandscape(state) { shell.effects = false }
-                                    } else NowPage(
+                                    else NowPage(
                                         state, artwork, vm.engine::visual, shell.resting, { uri -> library.firstOrNull { it.uri == uri }?.language },
                                         liked = remember(state.current, tasteVersion) { state.current?.let { Taste.isLiked(it.uri, it.title, it.artist) } == true },
                                         onLike = { state.current?.let { vm.toggleLike(it.uri, it.title, it.artist) } },
                                         onDislike = { state.current?.let { vm.hide(it.uri, it.title, it.artist); hidden = it } },
-                                        vm::togglePause, vm::stop, vm::skip, vm::toggleFullSong, { vibe = true }, { shell.effects = true },
+                                        vm::togglePause, vm::stop, vm::skip, vm::toggleFullSong, { vibe = true },
                                     )
                                 }
                             }
@@ -218,6 +213,9 @@ fun DesktopScreen(vm: DjViewModel, shell: Shell) {
                         if (state.running && !onSong) PlayerBar(state, artwork, { go(NOW_PLAYING) }, vm::togglePause, vm::skip)
                     }
                 }
+            }
+            if (vibe && state.running) Dialog(onDismissRequest = { vibe = false }) {
+                Column(Modifier.width(480.dp).panel(RoundedCornerShape(28.dp), Glass.Sheet).padding(22.dp)) { VibeOptions(vm, state.energy, state.mode, VibeRoom.SHEET, { vibe = false }) }
             }
             if (dropping) Box(Modifier.fillMaxSize().background((if (dark) DarkGround else LightGround).copy(alpha = 0.92f)).padding(18.dp).border(3.dp, Glass.Ember, RoundedCornerShape(34.dp)), Alignment.Center) {
                 Title("Drop to add")

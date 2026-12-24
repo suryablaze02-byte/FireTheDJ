@@ -30,8 +30,10 @@ import kotlin.math.roundToInt
  * A song being decoded: 16-bit stereo from any file FFmpeg reads, a web address, or a YouTube track
  * (read in ranges, never stored). One thread at a time.
  */
-class AudioFile(uri: Uri, outRate: Int = 0) : Closeable {
-    private val source: MediaDataSource? = YouTubeLinks.videoId(uri.toString())?.let { YouTubeAudioSource(it) }
+class AudioFile(
+    uri: Uri, outRate: Int = 0,
+    private val source: MediaDataSource? = YouTubeLinks.videoId(uri.toString())?.let { YouTubeAudioSource(it) },
+) : Closeable {
     private val format: AVFormatContext = avformat.avformat_alloc_context()
     private var io: AVIOContext? = null
     // Kept while the file is open: FFmpeg calls back into them.
@@ -75,28 +77,25 @@ class AudioFile(uri: Uri, outRate: Int = 0) : Closeable {
         val where = uri.file?.path ?: uri.toString()
         if (source != null) {
             val position = longArrayOf(0)
-            val read = object : Read_packet_Pointer_BytePointer_int() {
+            class Read : Read_packet_Pointer_BytePointer_int() {
                 private var copy = ByteArray(0)
-                override fun call(opaque: Pointer?, buf: BytePointer, size: Int): Int {
+                override fun call(opaque: Pointer?, buf: BytePointer, size: Int): Int = guarded {
                     if (copy.size < size) copy = ByteArray(size)
-                    val n = try { source.readAt(position[0], copy, 0, size) } catch (e: Exception) {
-                        failure = e.message ?: e.javaClass.simpleName
-                        return avutil.AVERROR_EXTERNAL()
-                    }
+                    val n = source.readAt(position[0], copy, 0, size)
                     if (n <= 0) return avutil.AVERROR_EOF
                     buf.put(copy, 0, n)
                     position[0] += n
-                    return n
-                }
+                    n
+                } ?: avutil.AVERROR_EXTERNAL()
             }
-            val seek = object : Seek_Pointer_long_int() {
-                override fun call(opaque: Pointer?, offset: Long, whence: Int): Long {
+            class Seek : Seek_Pointer_long_int() {
+                override fun call(opaque: Pointer?, offset: Long, whence: Int): Long = guarded {
                     if (whence and avformat.AVSEEK_SIZE != 0) return source.getSize()
                     position[0] = when (whence and 3) { 1 -> position[0] + offset; 2 -> source.getSize() + offset; else -> offset }
-                    return position[0]
-                }
+                    position[0]
+                } ?: avutil.AVERROR_EXTERNAL().toLong()
             }
-            callbacks += listOf(read, seek)
+            val (read, seek) = synchronized(SLOTS) { Read().also { callbacks += it } to Seek().also { callbacks += it } }
             val size = 64 * 1024
             io = avformat.avio_alloc_context(BytePointer(avutil.av_malloc(size.toLong())), size, 0, null, read, null, seek)
             format.pb(io)
@@ -115,6 +114,12 @@ class AudioFile(uri: Uri, outRate: Int = 0) : Closeable {
             check(avcodec.avcodec_open2(it, decoder, null as AVDictionary?))
         }
         channels = codec!!.ch_layout().nb_channels()
+    }
+
+    /** Nothing may be thrown into FFmpeg, which would take the whole app down: it's told the read failed instead. */
+    private inline fun <T> guarded(work: () -> T): T? = try { work() } catch (e: Throwable) {
+        failure = e.message ?: e.javaClass.simpleName
+        null
     }
 
     private val startSec: Double
@@ -201,7 +206,7 @@ class AudioFile(uri: Uri, outRate: Int = 0) : Closeable {
         avutil.av_frame_free(frame)
         out.deallocate()
         outPlanes.deallocate()
-        callbacks.forEach { it.deallocate() }
+        synchronized(SLOTS) { callbacks.forEach { it.deallocate() } }
         source?.close()
         swr = null; codec = null; io = null
     }
@@ -209,6 +214,12 @@ class AudioFile(uri: Uri, outRate: Int = 0) : Closeable {
     class Tags(val title: String?, val artist: String?, val genre: String?, val cover: ByteArray?)
 
     companion object {
+        /**
+         * JavaCPP hands out its few callback slots without a lock: two songs opened at the same instant could get
+         * the same one, and closing either crashed the app through the other.
+         */
+        private val SLOTS = Any()
+
         init { avutil.av_log_set_level(avutil.AV_LOG_FATAL) }
 
         private fun check(code: Int): Int = if (code >= 0) code else throw IOException(text(code))
