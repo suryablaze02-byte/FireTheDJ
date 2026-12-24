@@ -32,7 +32,14 @@ val edits = mapOf(
         "151345d2459470b41f0b252b59cd06e6a355b7eb14b038ad4dec1fdc95de064e" to "098cd05f99427a72d7833ef8a387151108a08f62363b8cf62d2a46fe7500f465",
     ),
     // On the graphics card it takes about a third of the time the music does.
-    "dj/stems/StemJobs.kt" to listOf("WORK_PER_SEC = 2.0" to "WORK_PER_SEC = 0.6"),
+    "dj/stems/StemJobs.kt" to listOf("WORK_PER_SEC = 2.0" to "WORK_PER_SEC = 0.6",
+        "if (queue.isEmpty()) unload()" to "if (queue.isEmpty() && com.autodj.desktop.Prefs.closeStemsWhenIdle) unload()"),
+    // Off, analysis waits while a set plays: a program has no other background to be in.
+    "analysis/AnalysisJobs.kt" to listOf("minOf(PLAYING, idle) else idle" to "(if (_settings.value.background) minOf(PLAYING, idle) else 0) else idle"),
+    // The rail: the picked tab lit solid, a little bigger for a mouse and a far screen.
+    "ui/LiquidTabs.kt" to listOf("private fun LiquidTabs(" to "internal fun LiquidTabs(", "lerpColor(Glass.FillStrong, Glass.FillSelected, lift)" to "Glass.FillSelected", ".border(1.dp, Glass.Edge, lensShape)" to "",
+        "if (on) Glass.Ember else Glass.Muted" to "if (on) Glass.EmberText else Glass.Muted", "Box(Modifier.size(24.dp)" to "Box(Modifier.size(26.dp)",
+        "fontSize = 12.sp, lineHeight = 14.sp" to "fontSize = 13.sp, lineHeight = 15.sp", "Modifier.padding(top = 2.dp)" to "Modifier.padding(top = 6.dp)"),
     "dj/stems/Stems.kt" to listOf("return mem.totalMem >= MIN_RAM_BYTES" to "return mem.totalMem >= MIN_RAM_BYTES && com.autodj.stems.Gpu.fits"),
     // The Android canvas calls go to the stand-in Canvas, not straight to Skia's.
     "ui/vis/AcidScene.kt" to listOf("import androidx.compose.ui.graphics.nativeCanvas" to "import android.graphics.nativeCanvas"),
@@ -41,15 +48,10 @@ val edits = mapOf(
     "ui/vis/LyricLooks.kt" to listOf("import androidx.compose.ui.graphics.nativeCanvas" to "import android.graphics.nativeCanvas"),
     // Skia takes a shader's uniforms when it is made, so it is made for each frame.
     "ui/vis/TripShaders.kt" to listOf("private val brush = ShaderBrush(shader)" to "", "drawRect(brush)" to "drawRect(ShaderBrush(shader))"),
-    // Windows' own folder window opens straight away, and it's a PC.
-    "ui/LibraryScreen.kt" to listOf("{ fromPhone = true }" to "{ onAddFolder(null) }", "this phone" to "this PC", "This phone" to "This PC"),
-    "ui/LibraryIcons.kt" to listOf("This phone" to "This PC"),
+    // Parts the Windows screens also use.
+    "ui/LibraryScreen.kt" to listOf("private class SetNumbers" to "internal class SetNumbers"),
     "ui/StatsScreen.kt" to listOf("on this phone" to "on this PC"),
-    "ui/SettingsScreen.kt" to listOf("if (remember { Stems.supported(context) }) {" to "run {",
-        "if (!remember { Stems.supported(context) }) return" to
-            "if (!remember { Stems.supported(context) }) return SettingRow(\"Stem separation\", com.autodj.stems.Gpu.why, icon = { IconTile(Color(0xFF7C3AED)) { BarsGlyph(Color.White, 18.dp) } }) {}",
-        "Uses more battery" to "Uses the graphics card more",
-        "Following your phone" to "Following Windows", "listOf(\"Phone\"," to "listOf(\"Windows\",", "Keeps going with the screen off" to "Carries on while a set plays", "\"This phone\"" to "\"This PC\""),
+    "ui/SettingsScreen.kt" to listOf("YourTaste", "UpdateCard", "AutoCheckRow", "WhatsNew", "AboutRow").map { "private fun $it(" to "internal fun $it(" },
 )
 
 val sharedSources by tasks.registering(Sync::class) {
@@ -183,6 +185,8 @@ dependencies {
 
 tasks.test {
     maxHeapSize = "1g"
+    // Some read the app's own sounds from its folder.
+    workingDir = app
 }
 
 compose.desktop {

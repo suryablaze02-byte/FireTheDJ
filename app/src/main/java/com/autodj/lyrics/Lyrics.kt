@@ -30,6 +30,10 @@ class TimedLyrics(
 ) {
     /** How often each key is sung in the whole track: hooks and chants repeat. */
     val counts: Map<String, Int> = words.groupingBy { it.key }.eachCount()
+
+    /** The words line by line, and how each word sounds (see [WordKey.sound]): word play looks at them for many pairs of songs. */
+    val lines: List<List<LyricWord>> by lazy { words.groupBy { it.line }.values.sortedBy { it.first().startSec } }
+    val sounds: Map<String, String> by lazy { words.mapTo(HashSet()) { it.text }.associateWith(WordKey::sound) }
 }
 
 /**

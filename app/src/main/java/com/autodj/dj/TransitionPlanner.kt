@@ -128,7 +128,7 @@ object TransitionPlanner {
         // Word play first: when both songs share a word in the right places, that's the showpiece.
         // Never twice running, so it stays a surprise.
         if (exitAt == null && ((forced == null && !unsure && history.lastOrNull() != Recipe.WORD_PLAY) || forced == Recipe.WORD_PLAY)) {
-            wordPlay(a, aEntryBar, nowSec, b, lyrics, mode, multiple, speed, aPitchSemis)?.let { return it }
+            wordPlay(a, aEntryBar, nowSec, b, lyrics, mode, multiple, speed)?.let { return it }
         } else {
             wordPlayNote = when {
                 exitAt != null -> "a skip was asked for"
@@ -302,22 +302,16 @@ object TransitionPlanner {
 
     /** How a word-play mix bridges the tempo gap between the songs. */
     enum class WordBridge(val label: String) {
-        /** Up to [LOCK_GAP]: B locked to A's tempo (and key), the beats line up. */
+        /** Up to [LOCK_GAP]: A eased to B's tempo before its line, so B comes in on the beat. */
         LOCKED("locked"),
 
-        /** Up to [BRIDGE_GAP]: A's drums stop at the word; only its echo and a reverb wash carry over; B at its own tempo. */
+        /** Further apart: A's last loop rings out in an echo and a reverb wash, under B at its own tempo. */
         ECHO("echo bridge"),
-
-        /** Further apart: the word, its echo, half a beat of silence, then B: a deliberate stop. */
-        PAUSE("pause and answer"),
     }
 
     /**
-     * The word-play mix, when [WordPlay] finds a link. The word decides when; the tempo gap
-     * decides how ([WordBridge]). A's word repeats in a beat-sized loop ("party, party"), the
-     * shortest loop the word fits in, from the quarter beat it starts on, until A's next beat,
-     * where the mix cuts; B starts on its own beat just before it sings the same word, so its
-     * word lands as the answer. Never two drum tracks at different tempos at once.
+     * The word-play mix, when [WordPlay] finds a line B can finish: A's line loops twice, its first
+     * part four times, and B comes in on its cue mark, where its own line opens with the rest.
      */
     private fun wordPlay(
         a: TrackInfo,
@@ -328,7 +322,6 @@ object TransitionPlanner {
         mode: MixMode,
         multiple: Double,
         speed: Double,
-        aPitchSemis: Int,
     ): Transition? {
         val aL = lyrics(a)
         val bL = lyrics(b)
@@ -339,58 +332,52 @@ object TransitionPlanner {
         val aStart = a.barTime(aEntryBar)
         val available = a.musicEndSec - aStart
         val aFrom = max(nowSec + 8.0, aStart + min(MIN_PLAY_SEC, 0.6 * available))
-        val bTo = min(b.durationSec * MAX_ENTRY_SHARE, b.musicEndSec - MIN_B_REMAINING_SEC)
+        val bTo = min(b.durationSec * WordPlay.MAX_ENTRY_SHARE, b.musicEndSec - MIN_B_REMAINING_SEC)
         // B comes in more gently where its drums are light.
         val bEnergy = { sec: Double -> b.energyIn(b.barAt(sec), b.barAt(sec) + 1) }
         val titles = WordPlay.titleKeys(a.title) + WordPlay.titleKeys(b.title)
-        // Both ends inside the music: A's cut before any talking outro, B's line after any talking intro.
-        val search = WordPlay.search(aL, bL, aFrom, a.musicEndSec - 15.0, max(0.5, b.musicStartSec), bTo, aStart + TARGET_PLAY_SEC, bEnergy, titles)
-        // Trickster counts word play among its tricks, so it takes a looser link.
-        val needed = if (mode == MixMode.TRICKSTER) WordPlay.TRICKSTER_MIN_SCORE else WordPlay.MIN_SCORE
+        // Both ends inside the music: A's loops before any talking outro, B's line after any talking intro.
+        val search = WordPlay.search(aL, bL, aFrom, a.musicEndSec - 5.0, max(0.5, b.musicStartSec), bTo, aStart + TARGET_PLAY_SEC, a.beatSec, bEnergy, titles)
+        // Trickster counts word play among its tricks, so it takes a looser link; Smooth sets only cut for the clearest.
+        val needed = if (mode == MixMode.TRICKSTER) WordPlay.TRICKSTER_MIN_SCORE else WordPlay.MIN_SCORE + SMOOTH_WORD_MARGIN
         val link = search.link
         if (link == null || link.score < needed) {
             wordPlayNote = when {
-                search.aWords == 0 -> "\"${a.title}\" sings no usable word where it could leave"
-                search.bOpeners == 0 -> "\"${b.title}\" opens no line early enough to answer"
-                link == null -> "no word in common (${search.aWords} words of A, ${search.bOpeners} line openers of B)"
+                search.aLines == 0 -> "\"${a.title}\" sings no line where it could leave"
+                search.bLines == 0 -> "\"${b.title}\" opens no line early enough to answer"
+                link == null -> "no line of A that B could finish (${search.aLines} lines of A, ${search.bLines} of B)"
                 else -> "best link ${link.label} scored ${"%.1f".format(link.score)}, needs $needed"
             }
             return null
         }
-        // Smooth sets only cut for the clearest links.
-        if (mode == MixMode.SMOOTH && link.score < WordPlay.MIN_SCORE + SMOOTH_WORD_MARGIN) {
-            wordPlayNote = "link ${link.label} scored ${"%.1f".format(link.score)}, Smooth needs ${WordPlay.MIN_SCORE + SMOOTH_WORD_MARGIN}"
-            return null
-        }
         wordPlayNote = "using ${link.label} (score ${"%.1f".format(link.score)})"
-        val gap = abs(speed - 1)
-        val bridge = when {
-            gap <= LOCK_GAP -> WordBridge.LOCKED
-            gap <= BRIDGE_GAP -> WordBridge.ECHO
-            else -> WordBridge.PAUSE
-        }
+        val bridge = if (abs(speed - 1) <= LOCK_GAP) WordBridge.LOCKED else WordBridge.ECHO
         val locked = bridge == WordBridge.LOCKED
         val aBeat = a.beatSec
-        val bBeat = b.beatSec
-        val word = link.aWord
-        // The word loop starts on the quarter beat the word starts in, so it stays on A's grid.
+        // A's loop starts on the quarter beat its line starts in. B's cue mark goes back to the half beat its line
+        // starts in: lyric times run up to 0.3 s late, which would clip its first word, and singers come in on the beat.
         val quarter = aBeat / 4
-        val loopStart = a.downbeatSec + floor((word.startSec - a.downbeatSec) / quarter) * quarter
-        val loopBeats = WordPlay.loopBeats(word.endSec - loopStart, aBeat)
-        val looped = loopBeats <= 1.0
-        val fromSec = if (looped) loopStart + 2 * loopBeats * aBeat else word.endSec + 0.04
-        val cut = a.downbeatSec + ceil((fromSec - a.downbeatSec) / aBeat - 1e-6) * aBeat
-        // B starts on the beat at or just before its word; after a pause, half a beat later than A's cut.
-        val bStart = if (bridge == WordBridge.PAUSE) cut + aBeat / 2 else cut
-        val entry = max(0.0, b.downbeatSec + floor((link.bWord.startSec - 0.03 - b.downbeatSec) / bBeat) * bBeat)
+        val loopStart = a.downbeatSec + floor((link.aLine.first().startSec - a.downbeatSec) / quarter) * quarter
+        val halfBeat = b.beatSec / 2
+        val cue = max(0.0, b.downbeatSec + floor((link.bWord.startSec - b.downbeatSec) / halfBeat) * halfBeat)
+        val halfStart = loopStart + WordPlay.LINE_TIMES * link.lineBeats * aBeat
+        val onBeat = loopStart + link.loopBeats * aBeat
+        // A's line may not start where B's does in the beat: the last loop ends up to half a beat early or late, so B's beats carry on from A's.
+        val cut = if (!locked) onBeat else {
+            val gap = (cue - b.downbeatSec) / b.beatSec - (onBeat - a.downbeatSec) / aBeat
+            onBeat + (gap - Math.rint(gap)) * aBeat
+        }
         val aEvents = buildList {
-            if (looped) add(FxEvent(FxType.LOOP_ROLL, loopStart, cut, p1 = loopBeats.toFloat()))
-            // The word's echo rings on into B: one repeat when locked, a longer tail to bridge a tempo change.
-            add(FxEvent(FxType.ECHO, cut - aBeat / 2, cut, 0.8f, 0.8f, p1 = 0.5f, p2 = if (locked) 0.35f else 0.55f))
-            if (!locked) add(FxEvent(FxType.REVERB, word.startSec, cut, 0.1f, 0.7f, p1 = 3f))
+            // The loops share one capture, so the short one is the start of the long one.
+            add(FxEvent(FxType.LOOP_ROLL, loopStart, halfStart, p1 = link.lineBeats.toFloat()))
+            add(FxEvent(FxType.LOOP_ROLL, halfStart, cut, p1 = link.halfBeats.toFloat()))
+            if (!locked) {
+                add(FxEvent(FxType.ECHO, cut - aBeat / 2, cut, 0.8f, 0.8f, p1 = 0.5f, p2 = 0.45f))
+                add(FxEvent(FxType.REVERB, cut - link.halfBeats * aBeat, cut, 0.1f, 0.6f, p1 = 3f))
+            }
         }
         val aPlan = FxPlan(a.beatSec, a.downbeatSec, Lane(listOf(Ramp(cut, cut + CUT_SEC, 1f, 0f)), 1f), Lane(emptyList(), 1f), aEvents)
-        val bPlan = FxPlan(b.beatSec, b.downbeatSec, Lane(listOf(Ramp(entry, entry + CUT_SEC, 0f, 1f)), 1f), Lane(emptyList(), 1f), emptyList())
+        val bPlan = FxPlan(b.beatSec, b.downbeatSec, Lane(listOf(Ramp(cue, cue + CUT_SEC, 0f, 1f)), 1f), Lane(emptyList(), 1f), emptyList())
         val tempoText = if (locked) {
             if (abs(speed - 1) < 0.0005) "same tempo" else "ease ${a.bpm.roundToInt()} → ${(a.bpm / speed).roundToInt()} BPM"
         } else {
@@ -398,26 +385,25 @@ object TransitionPlanner {
         }
         return Transition(
             recipe = Recipe.WORD_PLAY,
-            startSec = if (looped) loopStart else word.startSec,
+            startSec = loopStart,
             exitBar = a.barAt(cut),
-            exitSec = bStart,
+            exitSec = cut,
             endSec = min(cut + 2 * a.barSec, a.durationSec - 0.1),
-            entryBar = max(0, b.barAt(entry)),
-            entrySec = entry,
+            entryBar = max(0, b.barAt(cue)),
+            entrySec = cue,
             tempoMultiple = multiple,
             beatmatched = locked,
             aPlan = aPlan,
             bPlan = bPlan,
             aSpeedRamp = if (locked && abs(speed - 1) >= 0.0005) {
-                val from = if (looped) loopStart else word.startSec
-                Ramp(max(nowSec, from - EASE_BARS * a.barSec), from, 1f, (1 / speed).toFloat())
+                Ramp(max(nowSec, loopStart - EASE_BARS * a.barSec), loopStart, 1f, (1 / speed).toFloat())
             } else null,
-            handoverSec = bStart + CUT_SEC,
+            handoverSec = cut + CUT_SEC,
             bPitchSemis = 0,
-            phases = listOfNotNull(
-                Phase(if (looped) "Word loop ${link.label}" else "Word ${link.label}", if (looped) loopStart else word.startSec, cut),
-                if (bStart > cut) Phase("Pause", cut, bStart) else null,
-                Phase("B answers", bStart, bStart + a.barSec),
+            phases = listOf(
+                Phase("Line twice", loopStart, halfStart),
+                Phase("Half ×${WordPlay.HALF_TIMES}", halfStart, cut),
+                Phase("B finishes ${link.label}", cut, cut + a.barSec),
             ),
             description = "Word play ${link.label} · ${bridge.label} · $tempoText",
         )
@@ -426,9 +412,8 @@ object TransitionPlanner {
     /** A word-play cut doesn't click: 12 ms. */
     private const val CUT_SEC = 0.012
 
-    /** Tempo gaps for each [WordBridge]. */
+    /** The largest tempo gap A eases across before its line (see [WordBridge]). */
     const val LOCK_GAP = 0.06
-    const val BRIDGE_GAP = 0.25
 
     /** How much clearer than the minimum a link must be for a Smooth set to cut for it. */
     private const val SMOOTH_WORD_MARGIN = 0.8

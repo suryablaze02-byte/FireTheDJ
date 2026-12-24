@@ -99,58 +99,75 @@ class WordPlayTest {
 
     private fun timed(vararg lines: Pair<Double, String>) = TimedLyrics(Lrc.parse(lrc(*lines)), "test")
 
+    private fun search(a: TimedLyrics, b: TimedLyrics, target: Double = 150.0, titleWords: Set<String> = emptySet()) =
+        WordPlay.search(a, b, 80.0, 200.0, 0.0, 60.0, target, 0.5, titleWords = titleWords).link
+
     @Test
-    fun findsTheSharedWordAndRhymes() {
-        val a = timed(100.0 to "dance all night", 140.0 to "we came to party", 160.0 to "hands up")
-        val b = timed(10.0 to "party people move", 30.0 to "something else")
-        val link = WordPlay.find(a, b, 80.0, 200.0, 0.0, 60.0, 150.0)
-        assertNotNull(link)
-        assertEquals("party", link!!.aWord.key)
+    fun findsALineTheNextSongCanFinish() {
+        val a = timed(100.0 to "dance all night", 140.0 to "hit me baby one more time", 160.0 to "hands up")
+        val b = timed(10.0 to "one more time we're gonna celebrate", 30.0 to "something else")
+        val link = search(a, b)!!
+        assertEquals("“one more time”", link.label)
+        assertEquals("hit", link.aLine.first().key)
         assertEquals(10.0, link.bWord.startSec, 1e-9)
-        assertFalse(link.rhyme)
-        // No shared word, no link; a word B only sings mid-line doesn't count either.
-        assertNull(WordPlay.find(a, timed(10.0 to "move your body"), 80.0, 200.0, 0.0, 60.0, 150.0))
-        assertNull(WordPlay.find(a, timed(10.0 to "let us party now"), 80.0, 200.0, 0.0, 60.0, 150.0))
-        // A filler before the word is fine.
-        assertNotNull(WordPlay.find(a, timed(10.0 to "oh party people"), 80.0, 200.0, 0.0, 60.0, 150.0))
-        assertTrue(WordPlay.hasLink(a, b, 240.0))
-        assertFalse(WordPlay.hasLink(a, timed(10.0 to "move your body"), 240.0))
+        // Six words over 3 s: a two-bar loop, and the three before the phrase in its first half.
+        assertEquals(8, link.lineBeats)
+        assertEquals(4, link.halfBeats)
+        assertEquals(3, WordPlay.sharedWords(a, 0.5, b, 240.0))
+        // Never into the next line: with 2.4 s to it, one bar holds this line.
+        val tight = timed(140.0 to "hit me baby one more time", 142.4 to "my loneliness is killing me")
+        assertEquals(4, search(tight, b)!!.lineBeats)
+        // A clean line beats one with another run into it.
+        val both = timed(138.0 to "give me a sign hit me baby one more time", 170.0 to "hit me baby one more time")
+        assertEquals(170.0, search(both, b)!!.aLine.first().startSec, 1e-9)
+        // B has to open its line with it, and A has to have something to sing before it.
+        assertNull(search(a, timed(10.0 to "give me one more time")))
+        assertNull(search(timed(140.0 to "one more time"), b))
+        // Everyday words alone aren't noticed.
+        assertNull(search(timed(140.0 to "all of you and me"), timed(10.0 to "and me too")))
+        assertEquals(0, WordPlay.sharedWords(a, 0.5, timed(10.0 to "move your body"), 240.0))
+        // A single word still links, below a phrase.
+        val word = search(timed(140.0 to "we came to party"), timed(10.0 to "party people move"))!!
+        assertTrue(word.score < link.score)
     }
 
     @Test
-    fun planCutsOnTheBeatSoBAnswersTheWord() {
+    fun aLoopsItsLineAndBFinishesItFromItsCueMark() {
         val a = track("a", sungBars = (0 until 120).toSet())
         val b = track("b", sungBars = (0 until 120).toSet())
-        // A sings "party" ending its line at 150.3 s; B's line "party people" starts at 21.1 s.
-        val aL = timed(148.3 to "time to party", 160.0 to "on and on")
-        val bL = timed(21.1 to "party people", 30.0 to "elsewhere entirely")
+        val aL = timed(140.0 to "hit me baby one more time", 160.0 to "on and on")
+        val bL = timed(21.2 to "one more time we're gonna celebrate", 30.0 to "elsewhere entirely")
         val lyrics = { t: TrackInfo -> if (t.uri == "a") aL else bL }
         val tr = TransitionPlanner.plan(a, 0, 10.0, b, mode = MixMode.TRICKSTER, lyrics = lyrics)
         assertEquals(Recipe.WORD_PLAY, tr.recipe)
-        val word = aL.words.single { it.key == "party" }
-        // Same tempo: locked. The word loops twice in a beat-sized loop from the quarter beat it
-        // starts on ("party, party"), then the mix cuts on A's next beat.
-        assertTrue(tr.description, tr.description.contains("locked"))
-        val loop = tr.aPlan.events.single { it.type == com.autodj.dj.fx.FxType.LOOP_ROLL }
-        assertTrue(loop.start <= word.startSec && word.startSec - loop.start < a.beatSec / 4 + 1e-9)
-        assertEquals(WordPlay.loopBeats(word.endSec - loop.start, a.beatSec), loop.p1.toDouble(), 1e-9)
-        assertTrue(tr.exitSec >= loop.start + 2 * loop.p1 * a.beatSec - 1e-9 && tr.exitSec - (loop.start + 2 * loop.p1 * a.beatSec) < a.beatSec)
-        assertEquals(0.0, (tr.exitSec / a.beatSec) % 1.0, 1e-6)
-        assertTrue(tr.entrySec <= 21.1 && 21.1 - tr.entrySec <= b.beatSec + 0.05)
-        assertEquals(0.0, (tr.entrySec / b.beatSec) % 1.0, 1e-6)
-        assertTrue(tr.aPlan.uses(com.autodj.dj.fx.FxType.ECHO))
-        assertTrue(tr.description, tr.description.startsWith("Word play “party”"))
+        assertTrue(tr.description, tr.description.startsWith("Word play “one more time”") && tr.description.contains("locked"))
+        // The whole line twice (two bars each time), then its first half four times.
+        val (line, half) = tr.aPlan.events.filter { it.type == com.autodj.dj.fx.FxType.LOOP_ROLL }
+        assertTrue(line.start <= 140.0 && 140.0 - line.start < a.beatSec / 2)
+        assertEquals(8f, line.p1, 0f)
+        assertEquals(2 * 8 * a.beatSec, line.end - line.start, 1e-9)
+        assertEquals(4f, half.p1, 0f)
+        assertEquals(line.end, half.start, 1e-9)
+        // Up to half a beat either way, so B's beats carry on from A's.
+        assertEquals(4 * 4 * a.beatSec, half.end - half.start, a.beatSec / 2 + 1e-9)
+        assertEquals(half.end, tr.exitSec, 1e-9)
+        val gap = (tr.exitSec - tr.entrySec) / a.beatSec
+        assertEquals(Math.rint(gap), gap, 1e-6)
+        // B is silent up to its cue mark, on the half beat its line starts in, and full from there.
+        assertEquals(21.0, tr.entrySec, 1e-9)
+        assertEquals(0f, tr.bPlan.gain.at(tr.entrySec - 0.01), 0f)
+        assertEquals(1f, tr.bPlan.gain.at(tr.entrySec + 0.05), 0f)
         // Never twice in a row, and nothing without lyrics.
         assertNotEquals(Recipe.WORD_PLAY, TransitionPlanner.plan(a, 0, 10.0, b, listOf(Recipe.WORD_PLAY), mode = MixMode.TRICKSTER, lyrics = lyrics).recipe)
         assertNotEquals(Recipe.WORD_PLAY, TransitionPlanner.plan(a, 0, 10.0, b, mode = MixMode.TRICKSTER).recipe)
         // The next-song choice prefers the song that can answer.
-        val c = track("c", sungBars = (0 until 120).toSet())
-        assertEquals("b", SetPlanner.pickNext(a, listOf(c, b), lyrics = { t -> when (t.uri) { "a" -> aL; "b" -> bL; else -> null } })?.uri)
+        val other = track("c", sungBars = (0 until 120).toSet())
+        assertEquals("b", SetPlanner.pickNext(a, listOf(other, b), lyrics = { t -> when (t.uri) { "a" -> aL; "b" -> bL; else -> null } })?.uri)
     }
 
     @Test
     fun theTempoGapDecidesHowTheWordBridges() {
-        val aL = timed(148.3 to "time to party", 160.0 to "on and on")
+        val aL = timed(140.0 to "time to party", 160.0 to "on and on")
         val bL = timed(21.1 to "party people", 30.0 to "elsewhere entirely")
         val a = track("a", sungBars = (0 until 120).toSet())
         fun planInto(bpm: Double): com.autodj.dj.Transition {
@@ -160,15 +177,13 @@ class WordPlayTest {
         // 120 → 124: locked to A's tempo.
         val near = planInto(124.0)
         assertTrue(near.description, near.description.contains("locked") && near.beatmatched)
-        // 120 → 140: an echo bridge, B at its own tempo, a reverb wash on A's word.
-        val mid = planInto(140.0)
-        assertTrue(mid.description, mid.description.contains("echo bridge") && !mid.beatmatched)
-        assertTrue(mid.aPlan.uses(com.autodj.dj.fx.FxType.REVERB))
-        // 120 → 170 (not half or double): the word, a pause, then B half a beat after A's cut.
-        val far = planInto(170.0)
-        assertTrue(far.description, far.description.contains("pause"))
-        val cut = far.aPlan.gain.let { g -> (0 until 4000).map { it * 0.05 }.first { g.at(it) == 0f } }
-        assertEquals(a.beatSec / 2, far.exitSec - cut, 0.06)
+        // Further apart: B at its own tempo, straight from its cue mark, under A's echo and a reverb wash.
+        for (bpm in listOf(140.0, 170.0)) {
+            val far = planInto(bpm)
+            assertTrue(far.description, far.description.contains("echo bridge") && !far.beatmatched)
+            assertTrue(far.aPlan.uses(com.autodj.dj.fx.FxType.REVERB))
+            assertTrue(far.entrySec <= 21.1 && 21.1 - far.entrySec <= 30.0 / bpm)
+        }
     }
 
     @Test
@@ -203,20 +218,22 @@ class WordPlayTest {
         assertEquals(setOf(WordKey.of("lose"), WordKey.of("myself")), WordPlay.titleKeys("If I Lose Myself (Alesso vs OneRepublic)"))
         val a = timed(100.0 to "I don't want to lose")
         val b = timed(10.0 to "lose myself tonight")
-        val plain = WordPlay.search(a, b, 80.0, 200.0, 0.0, 60.0, 150.0).link!!
-        val titled = WordPlay.search(a, b, 80.0, 200.0, 0.0, 60.0, 150.0, titleWords = WordPlay.titleKeys("If I Lose Myself")).link!!
+        val plain = search(a, b)!!
+        val titled = search(a, b, titleWords = WordPlay.titleKeys("If I Lose Myself"))!!
         assertEquals(1.0, titled.score - plain.score, 1e-9)
     }
 
     @Test
     fun tricksterTakesALooserLinkThanSmooth() {
         assertTrue(WordPlay.TRICKSTER_MIN_SCORE < WordPlay.MIN_SCORE)
-        // A link between the two bars: found in a search, not good enough for find().
-        val a = timed(100.0 to "I see the fire")
-        val b = timed(50.0 to "fire in the sky")
-        val link = WordPlay.search(a, b, 80.0, 200.0, 0.0, 60.0, 140.0).link!!
-        assertTrue("score ${link.score}", link.score in WordPlay.TRICKSTER_MIN_SCORE..WordPlay.MIN_SCORE)
-        assertNull(WordPlay.find(a, b, 80.0, 200.0, 0.0, 60.0, 140.0))
+        val a = track("a", sungBars = (0 until 120).toSet())
+        val b = track("b", sungBars = (0 until 120).toSet())
+        // One plain word, some way into B.
+        val aL = timed(160.0 to "I see the fire")
+        val bL = timed(40.0 to "fire in the sky")
+        fun recipe(mode: MixMode) = TransitionPlanner.plan(a, 0, 10.0, b, mode = mode, lyrics = { t -> if (t.uri == "a") aL else bL }).recipe
+        assertEquals(Recipe.WORD_PLAY, recipe(MixMode.TRICKSTER))
+        assertNotEquals(Recipe.WORD_PLAY, recipe(MixMode.SMOOTH))
     }
 
     @Test
@@ -233,16 +250,15 @@ class WordPlayTest {
     }
 
     @Test
-    fun aSoundAlikeLinksBelowTheSameWordAndAboveARhyme() {
+    fun aSoundAlikeLinksBelowTheSameWord() {
         val a = timed(100.0 to "dancing through the night")
-        val same = WordPlay.search(a, timed(10.0 to "night is young"), 80.0, 200.0, 0.0, 60.0, 150.0).link!!
-        val alike = WordPlay.search(a, timed(10.0 to "knight in shining armour"), 80.0, 200.0, 0.0, 60.0, 150.0).link!!
-        val rhyme = WordPlay.search(a, timed(10.0 to "light it up"), 80.0, 200.0, 0.0, 60.0, 150.0).link!!
+        val same = search(a, timed(10.0 to "night is young"))!!
+        val alike = search(a, timed(10.0 to "knight in shining armour"))!!
         assertEquals(com.autodj.dj.Kind.SAME, same.kind)
         assertEquals(com.autodj.dj.Kind.SOUNDS_ALIKE, alike.kind)
-        assertEquals(com.autodj.dj.Kind.RHYME, rhyme.kind)
-        assertTrue(same.score > alike.score && alike.score > rhyme.score)
-        assertEquals("“night” ~ “knight”", alike.label)
+        assertTrue(same.score > alike.score)
+        // A rhyme can't finish the line.
+        assertNull(search(a, timed(10.0 to "light it up")))
     }
 
     @Test

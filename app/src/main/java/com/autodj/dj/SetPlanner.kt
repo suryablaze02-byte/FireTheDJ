@@ -105,7 +105,7 @@ object SetPlanner {
         val keepsFinale = energy == SetEnergy.PLANNED || energy == SetEnergy.BANGERS
         val away = changeOfCourse(avoid, shape)
         val costs = remaining.associateWith {
-            transitionCost(current, it) - (if (mine != null && wordFriendly(current, it) && WordPlay.hasLink(mine, lyrics(it), it.durationSec)) WORD_LINK_BONUS else 0.0) +
+            transitionCost(current, it) - (if (mine != null && wordFriendly(current, it)) wordBonus(WordPlay.sharedWords(mine, current.beatSec, lyrics(it), it.durationSec)) else 0.0) +
                 (if (shape != null && target != null) pull * abs(shape.energyOf(it) - target) else 0.0) +
                 (if (shape != null && keepsFinale && shape.heldForFinale(it, progress)) FINALE_HOLD else 0.0) +
                 away(it)
@@ -161,6 +161,11 @@ object SetPlanner {
      * mismatch (the word-play mix bridges those), but only between songs that belong together.
      */
     private const val WORD_LINK_BONUS = 5.0
+
+    /** A whole phrase to finish is rarer than a word, and worth more. */
+    private const val PHRASE_LINK_BONUS = 8.0
+
+    private fun wordBonus(shared: Int) = if (shared == 0) 0.0 else if (shared == 1) WORD_LINK_BONUS else PHRASE_LINK_BONUS
 
     /** The same or a neighbouring genre, and no big drop in loudness: a word never pulls in a stranger. */
     private fun wordFriendly(a: TrackInfo, b: TrackInfo) =

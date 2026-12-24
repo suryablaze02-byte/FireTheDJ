@@ -420,17 +420,17 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     }
 
     /**
-     * How much word play this set can have: songs with lyrics, and pairs where one song sings a
-     * word another opens a line with. Logged once per set, off the main thread.
+     * How much word play this set can have: songs with lyrics, and pairs where one can
+     * finish a line the other sings. Logged once per set, off the main thread.
      */
     private fun logWordPlayChances(tracks: List<TrackInfo>) {
         scope.launch(Dispatchers.Default) {
             val withLyrics = tracks.mapNotNull { t -> wordPlayLyrics(t)?.let { t to it } }
             var pairs = 0
             for ((a, la) in withLyrics) for ((b, lb) in withLyrics) {
-                if (a !== b && WordPlay.hasLink(la, lb, b.durationSec)) pairs++
+                if (a !== b && WordPlay.sharedWords(la, a.beatSec, lb, b.durationSec) > 0) pairs++
             }
-            Log.i(TAG, "word play: lyrics for ${withLyrics.size} of ${tracks.size} songs; $pairs song pairs share a word")
+            Log.i(TAG, "word play: lyrics for ${withLyrics.size} of ${tracks.size} songs; $pairs song pairs where one can finish the other's line")
         }
     }
 
@@ -668,8 +668,8 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                     Log.i(TAG, "next \"${nx.title}\": " + when {
                         mine == null -> "no lyrics for the playing song"
                         theirs == null -> "no lyrics for it"
-                        WordPlay.hasLink(mine, theirs, nx.durationSec) -> "shares a word with the playing song"
-                        else -> "no shared word"
+                        WordPlay.sharedWords(mine, ta.beatSec, theirs, nx.durationSec) > 0 -> "can finish a line of the playing song"
+                        else -> "no line to finish"
                     })
                 }
             }

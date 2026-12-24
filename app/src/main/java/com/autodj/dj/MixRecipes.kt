@@ -59,7 +59,7 @@ enum class Recipe(
     /** B's beat comes in under A's breakdown (8+ open bars), and the breakdown fades away over it. */
     BREAKDOWN_SWAP("Breakdown swap", cut = false),
 
-    /** A sings a word and B answers with the same word (or a rhyme); planned from lyrics by [WordPlay]. */
+    /** A loops the start of a line and B finishes it, from a cue mark on its own words; planned from lyrics by [WordPlay]. */
     WORD_PLAY("Word play", cut = true, preBars = 0, tailBars = 1),
 
     /**
