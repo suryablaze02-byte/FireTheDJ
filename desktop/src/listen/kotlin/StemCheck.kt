@@ -27,7 +27,15 @@ fun main(args: Array<String>) {
             val out = DemucsDsp.separate(FloatArray(n) { x[2 * it] }, FloatArray(n) { x[2 * it + 1] }, n, session::run)
             val sec = lap()
             println("${File(song).name}: %.0f s in %.1f s, %.1fx real time".format(n / 44100.0, sec, n / 44100.0 / sec))
-            val y = floats(File("$song.ref.f32"))
+            val ref = File("$song.ref.f32")
+            // Nothing to compare with: its vocals are written out instead, mono.
+            if (!ref.exists()) {
+                val b = ByteBuffer.allocate(4 * n).order(ByteOrder.LITTLE_ENDIAN)
+                for (k in 0 until n) b.putFloat((out[3][0][k] + out[3][1][k]) / 2)
+                File("$song.vocals.f32").writeBytes(b.array())
+                continue
+            }
+            val y = floats(ref)
             for (i in 0 until DemucsDsp.STEMS) {
                 var sig = 0.0
                 var err = 0.0

@@ -6,6 +6,10 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.Player
 import com.autodj.desktop.DeckPlayer
+import com.autodj.desktop.Prefs
+import com.autodj.dj.stems.StemMix
+import com.autodj.dj.stems.StemWindow
+import com.autodj.dj.stems.StemWindows
 import com.autodj.dj.fx.FxPlan
 import com.autodj.model.TrackInfo
 import com.autodj.remote.StreamStore
@@ -38,6 +42,8 @@ class Deck(context: Context) {
     val positionSec: Double get() = player.positionSec
 
     private var retiring: Job? = null
+
+    init { all += this }
 
     /** Why the player stopped producing audio, or null while it is fine. */
     @Volatile
@@ -99,8 +105,9 @@ class Deck(context: Context) {
         fx.seekTo(startSec)
         fx.plan = plan
         fx.trackUri = t.uri
-        fx.trim = 10.0.pow(t.levelTrimDb / 20).toFloat()
-        Log.i("AutoDJ", "level \"${t.title}\": ${"%.1f".format(t.loudnessDb)} dB, turned ${"%+.1f".format(t.levelTrimDb)} dB")
+        val trim = if (Prefs.matchLoudness) t.levelTrimDb else 0.0
+        fx.trim = 10.0.pow(trim / 20).toFloat()
+        Log.i("AutoDJ", "level \"${t.title}\": ${"%.1f".format(t.loudnessDb)} dB, turned ${"%+.1f".format(trim)} dB")
         this.pitchSemis = pitchSemis
         this.speed = speed
         applyParameters()
@@ -137,8 +144,20 @@ class Deck(context: Context) {
 
     fun release() = player.stop()
 
-    private companion object {
-        const val FADE_MS = 250L
-        const val FADE_STEPS = 10
+    /** How loud each part of a song is in the mix (drums, bass, other, vocals), and whether that's done with its real stems. */
+    class Parts(val gains: FloatArray, val stems: Boolean)
+
+    companion object {
+        private const val FADE_MS = 250L
+        private const val FADE_STEPS = 10
+        private val all = java.util.concurrent.CopyOnWriteArrayList<Deck>()
+
+        /** What [v]'s song sounds like now, by its deck's plan and crossfade. */
+        internal fun parts(v: DeckVisual): Parts? {
+            val deck = all.filter { it.track?.uri == v.uri }.minByOrNull { kotlin.math.abs(it.positionSec - v.positionSec) } ?: return null
+            val gains = StemMix.gains(deck.plan, v.positionSec)
+            for (i in gains.indices) gains[i] *= v.gain
+            return Parts(gains, StemWindows.at(v.uri, v.positionSec)?.state == StemWindow.State.READY)
+        }
     }
 }

@@ -21,7 +21,7 @@ import java.io.File
 import kotlin.system.exitProcess
 
 /**
- * The real screens used without a window: <folder> <out dir> then steps: "add", "x,y" to click, "wait:seconds", "shot:name".
+ * The real screens used without a window: <folder> <out dir> then steps: "add", "dark", "light", "x,y" to click, "wait:seconds", "mixing" (waits for one), "shot:name".
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>): Unit = App.prepare().run {
@@ -35,8 +35,9 @@ fun main(args: Array<String>): Unit = App.prepare().run {
                 override val lifecycle = LifecycleRegistry(this)
             }
             owner.lifecycle.currentState = Lifecycle.State.RESUMED
+            val shell = Shell()
             val scene = ImageComposeScene(1280, 800, Density(1f), coroutineContext) {
-                CompositionLocalProvider(LocalLifecycleOwner provides owner) { AppContent(vm) { 0L } }
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) { AppContent(vm, shell) }
             }
             val t0 = System.nanoTime()
             // By the clock, not by frames: without the graphics card a busy screen can take most of a second to draw.
@@ -46,7 +47,9 @@ fun main(args: Array<String>): Unit = App.prepare().run {
             }
             run(1.0)
             for (step in args.drop(2)) when {
+                step == "dark" || step == "light" -> { Appearance.setMatchPhone(App, false); Appearance.setLight(App, step == "light"); run(0.3) }
                 step == "add" -> vm.addFolder(Uri.fromFile(folder))
+                step == "mixing" -> { val end = System.nanoTime() + 240_000_000_000L; while (vm.engine.state.value.incoming == null && System.nanoTime() < end) run(0.5) }
                 step.startsWith("wait:") -> run(step.drop(5).toDouble())
                 step.startsWith("shot:") -> {
                     val image = scene.render(System.nanoTime() - t0)

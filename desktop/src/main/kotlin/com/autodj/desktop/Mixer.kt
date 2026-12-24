@@ -30,12 +30,18 @@ object Mixer {
     /** Sound queued ahead of the speaker: enough to ride out a busy PC, short enough for skips to feel instant. */
     private const val AHEAD = RATE * 12 / 100
     private const val IDLE_CLOSE_MS = 10_000L
+    private val FORMAT = AudioFormat(RATE.toFloat(), 16, 2, true, false)
 
     /** Everything sent to the speaker, for tests. */
     internal var tap: ((ByteArray) -> Unit)? = null
 
     /** For tests on a PC someone is using: the output runs as ever, so its clock is real, but nothing is heard. */
     private val silent = System.getProperty("firethedj.silent") != null
+
+    /** The sound outputs Windows offers, by name. */
+    fun outputs(): List<String> = AudioSystem.getMixerInfo().filter { opens(it) }.map { it.name }.filterNot { it.startsWith("Primary Sound") }.distinct()
+
+    private fun opens(m: javax.sound.sampled.Mixer.Info) = AudioSystem.getMixer(m).isLineSupported(javax.sound.sampled.DataLine.Info(SourceDataLine::class.java, FORMAT))
 
     private val decks = CopyOnWriteArrayList<DeckPlayer>()
     private val wake = Object()
@@ -59,6 +65,9 @@ object Mixer {
         return min(written.toDouble(), c.frame + (System.nanoTime() - c.nanos) * 1e-9 * RATE)
     }
 
+    /** The volume slider as a gain: squared, so its lower half isn't all loud. */
+    private fun level() = Prefs.volume.let { it * it }
+
     private fun headroom(b: FloatArray): Float {
         var peak = 1f
         for (x in b) peak = max(peak, abs(x))
@@ -69,11 +78,13 @@ object Mixer {
         while (true) {
             synchronized(wake) { while (decks.none { it.wantsToPlay }) wake.wait(1000) }
             try {
-                val format = AudioFormat(RATE.toFloat(), 16, 2, true, false)
-                AudioSystem.getSourceDataLine(format).use { line ->
-                    line.open(format, AHEAD * 4)
+                // The one picked in Settings, or Windows' own choice when there's none or it's unplugged.
+                val picked = Prefs.output
+                val device = if (picked.isEmpty()) null else AudioSystem.getMixerInfo().firstOrNull { it.name == picked && opens(it) }
+                (if (device == null) AudioSystem.getSourceDataLine(FORMAT) else AudioSystem.getSourceDataLine(FORMAT, device)).use { line ->
+                    line.open(FORMAT, AHEAD * 4)
                     line.start()
-                    play(line)
+                    play(line, picked)
                 }
             } catch (e: Exception) {
                 // No speakers, or the ones in use were unplugged: try again shortly, with whatever there is.
@@ -84,25 +95,27 @@ object Mixer {
         }
     }
 
-    private fun play(line: SourceDataLine) {
+    private fun play(line: SourceDataLine, picked: String) {
         val base = written
         // One block is held back, so the limiter sees a peak coming and eases down before it.
         var next = FloatArray(BLOCK * 2)
         var mix = FloatArray(BLOCK * 2)
         var gain = 1f
+        var volume = level()
         val out = ByteArray(BLOCK * 4)
         var idleSince = 0L
         var stalledSince = 0L
         var lastPos = -1L
-        while (true) {
+        while (Prefs.output == picked) {
             mix = next.also { next = mix }
             next.fill(0f)
             var any = false
             for (d in decks) if (d.render(next, BLOCK, written + BLOCK)) any = true
             // Only two loud decks together ever pass full level: then the sum is turned down, never clipped.
             val to = min(min(headroom(mix), headroom(next)), gain + BLOCK / (0.3f * RATE))
+            val loud = level()
             for (f in 0 until BLOCK) {
-                val g = gain + (to - gain) * f / BLOCK
+                val g = (gain + (to - gain) * f / BLOCK) * (volume + (loud - volume) * f / BLOCK)
                 for (i in 2 * f..2 * f + 1) {
                     val v = (mix[i] * g * 32767f).toInt().coerceIn(-32768, 32767)
                     out[2 * i] = v.toByte()
@@ -110,6 +123,7 @@ object Mixer {
                 }
             }
             gain = to
+            volume = loud
             tap?.invoke(out)
             if (silent) out.fill(0)
             var sent = 0

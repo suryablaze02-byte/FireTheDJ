@@ -2,6 +2,7 @@ package com.autodj.stems
 
 import android.util.Log
 import com.autodj.desktop.App
+import com.autodj.desktop.Prefs
 import com.autodj.desktop.Windows
 import com.autodj.dj.stems.DemucsDsp
 import com.autodj.dj.stems.StemEngine
@@ -36,12 +37,18 @@ class OnnxStemEngine : StemEngine {
             throw e
         }
         return object : StemSession {
+            private var chunks = 0
+
             override fun run(mix: FloatArray, spec: FloatArray): DemucsDsp.ChunkOutput = limit(process, 30) {
+                val t0 = System.nanoTime()
                 pipe.write(mix)
                 pipe.write(spec)
                 pipe.flush()
                 pipe.answer()
-                DemucsDsp.ChunkOutput(pipe.read(FREQ), pipe.read(TIME))
+                DemucsDsp.ChunkOutput(pipe.read(FREQ), pipe.read(TIME)).also {
+                    // Chunks overlap by a quarter. The first ones also warm the card up, so a later one is timed.
+                    if (chunks++ == 3) Prefs.stemSpeed = 0.75f * DemucsDsp.CHUNK / DemucsDsp.SAMPLE_RATE / ((System.nanoTime() - t0) * 1e-9f)
+                }
             }
 
             override fun close() {
@@ -84,6 +91,9 @@ object Gpu {
 
     val best: Windows.Card? get() = cards.maxByOrNull { it.memory }
     val fits get() = (best?.memory ?: 0) >= MIN_BYTES
+
+    /** "GTX 1650" for "NVIDIA GeForce GTX 1650". */
+    val label get() = best?.name?.replace(Regex("""NVIDIA |GeForce |AMD |Radeon |Intel|\([RTM]+\) ?"""), "")?.trim().orEmpty()
 
     /** Why this PC can't; shown in Settings in place of the switch. */
     val why: String

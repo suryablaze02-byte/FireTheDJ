@@ -49,6 +49,18 @@ object Windows {
         }
     }
 
+    /** The window's title bar in [ground] with light or dark lettering. Windows 11; earlier ones keep their own. */
+    fun titleBar(window: Long, ground: Int, dark: Boolean) {
+        if (window == 0L) return
+        fun set(what: Int, value: Int) = NativeLibrary.getInstance("dwmapi").getFunction("DwmSetWindowAttribute")
+            .invokeInt(arrayOf(Pointer.createConstant(window), what, IntByReference(value), 4))
+        runCatching {
+            set(20, if (dark) 1 else 0)
+            // Windows wants its colours blue first.
+            set(35, (ground and 0xFF shl 16) or (ground and 0xFF00) or (ground shr 16 and 0xFF))
+        }
+    }
+
     class Card(val name: String, /** Its own, not shared with the PC. */ val memory: Long)
 
     fun graphicsCards(): List<Card> {
