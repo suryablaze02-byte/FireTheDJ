@@ -58,8 +58,8 @@ object VocalTease {
     /** [transition] is null when a gate failed; [gates] say which. */
     class Result(val transition: Transition?, val gates: List<Gate>, val score: Double)
 
-    private class Tease(val word: LyricWord, val beat: Int, val kickBar: Int)
-    private class Drop(val bar: Int, val word: LyricWord?, val shared: Boolean)
+    internal class Tease(val word: LyricWord, val beat: Int, val kickBar: Int)
+    internal class Drop(val bar: Int, val word: LyricWord?, val shared: Boolean)
 
     fun plan(
         a: TrackInfo,
@@ -163,7 +163,7 @@ object VocalTease {
             if (word != null || b.vocalIn(k - 1, k) < QUIET_VOICE) Drop(k, word, false) else null
         }
 
-    private fun build(a: TrackInfo, b: TrackInfo, tease: Tease, drop: Drop, speed: Double, nowSec: Double, mode: MixMode, easeBars: Int): Transition {
+    internal fun build(a: TrackInfo, b: TrackInfo, tease: Tease, drop: Drop, speed: Double, nowSec: Double, mode: MixMode, easeBars: Int): Transition {
         val beat = a.beatSec
         val t0 = a.downbeatSec + tease.beat * beat
         val lead = t0 - a.barSec

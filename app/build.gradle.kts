@@ -72,6 +72,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Its own app beside the released one, which is signed with another key and keeps its library.
+            // It carries DJ Lab (src/debug, docs/FEATURE_LAB.md); release builds never do.
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
