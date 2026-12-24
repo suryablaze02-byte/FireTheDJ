@@ -6,9 +6,13 @@ import org.bytedeco.ffmpeg.global.avformat
 import org.bytedeco.ffmpeg.global.avutil
 import org.bytedeco.ffmpeg.global.swresample
 import org.bytedeco.javacpp.Loader
+import java.io.File
 
 /** The one "app context": where files and settings live. */
 object App : Application() {
+    /** Where the stem helper's DLLs are. */
+    val stemFiles get() = File(System.getProperty("compose.application.resources.dir") ?: ".", "stems")
+
     /** First thing in any program using the shared code. */
     fun prepare() {
         // Coroutines take our android.os.Build for a phone and would look for its main thread, not ours.

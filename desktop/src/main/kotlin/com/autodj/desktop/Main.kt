@@ -29,11 +29,13 @@ import androidx.compose.ui.window.rememberWindowState
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.autodj.stems.stemHelper
 import com.autodj.ui.Appearance
 import com.autodj.ui.DjViewModel
 import com.autodj.ui.GlassTheme
 
-fun main() {
+fun main(args: Array<String>) {
+    if (args.firstOrNull() == "--stems") stemHelper(args)
     App.prepare()
     Thread.setDefaultUncaughtExceptionHandler { t, e -> android.util.Log.e("AutoDJ", "crash on ${t.name}", e) }
     Appearance.load(App)

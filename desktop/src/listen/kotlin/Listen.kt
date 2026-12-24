@@ -19,7 +19,7 @@ import javax.sound.sampled.AudioInputStream
 import javax.sound.sampled.AudioSystem
 import kotlin.system.exitProcess
 
-/** Plays a real set from a folder and records it: folder, songs, seconds, wav file. Skips a third of the way in, for a mix. */
+/** Plays a real set from a folder and records it: folder, songs, seconds, wav file. Skips a third of the way in, for a mix; with "stems" last, waits for a planned one instead. */
 fun main(args: Array<String>): Unit = App.prepare().run { runBlocking { play(args) } }
 
 private suspend fun play(args: Array<String>) {
@@ -45,7 +45,7 @@ private suspend fun play(args: Array<String>) {
         delay(2000)
         val s = engine.state.value
         println("STATE ${s.current?.title} %.2f · in ${s.incoming?.title} %.2f · next ${s.next?.title} in ${s.secondsToMix?.toInt()} · ${s.recipe} · mem ${(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1_000_000}".format(s.current?.positionSec, s.incoming?.positionSec))
-        if (!skipped && System.currentTimeMillis() > end - seconds.toLong() * 667) { skipped = true; withContext(Dispatchers.Main) { engine.skip() } }
+        if (!stems && !skipped && System.currentTimeMillis() > end - seconds.toLong() * 667) { skipped = true; withContext(Dispatchers.Main) { engine.skip() } }
     }
     val pcm = sound.toByteArray()
     AudioSystem.write(AudioInputStream(ByteArrayInputStream(pcm), AudioFormat(44100f, 16, 2, true, false), pcm.size / 4L), AudioFileFormat.Type.WAVE, File(wav))

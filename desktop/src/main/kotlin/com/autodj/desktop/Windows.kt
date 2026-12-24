@@ -49,6 +49,24 @@ object Windows {
         }
     }
 
+    class Card(val name: String, /** Its own, not shared with the PC. */ val memory: Long)
+
+    fun graphicsCards(): List<Card> {
+        val out = PointerByReference()
+        ok(NativeLibrary.getInstance("dxgi").getFunction("CreateDXGIFactory1").invokeInt(arrayOf(guid("770AAE78-F26F-4DBA-A829-253C83D1B387"), out)))
+        val factory = out.value
+        val cards = mutableListOf<Card>()
+        while (factory.call(12, cards.size, out) >= 0) {
+            val card = out.value
+            val about = Memory(312)
+            ok(card.call(10, about))
+            cards += Card(about.getWideString(0), about.getLong(272))
+            card.call(2)
+        }
+        factory.call(2)
+        return cards
+    }
+
     /** Method [n] of a COM object. */
     private fun Pointer.call(n: Int, vararg args: Any?): Int =
         Function.getFunction(getPointer(0).getPointer(n * 8L)).invokeInt(arrayOf(this, *args))

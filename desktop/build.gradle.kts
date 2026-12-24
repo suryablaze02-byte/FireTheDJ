@@ -1,3 +1,5 @@
+import java.security.MessageDigest
+
 plugins {
     kotlin("jvm") version "2.0.20"
     kotlin("plugin.compose") version "2.0.20"
@@ -29,6 +31,9 @@ val edits = mapOf(
         "171_416_005L" to "185_292_370L",
         "151345d2459470b41f0b252b59cd06e6a355b7eb14b038ad4dec1fdc95de064e" to "098cd05f99427a72d7833ef8a387151108a08f62363b8cf62d2a46fe7500f465",
     ),
+    // On the graphics card it takes about a third of the time the music does.
+    "dj/stems/StemJobs.kt" to listOf("WORK_PER_SEC = 2.0" to "WORK_PER_SEC = 0.6"),
+    "dj/stems/Stems.kt" to listOf("return mem.totalMem >= MIN_RAM_BYTES" to "return mem.totalMem >= MIN_RAM_BYTES && com.autodj.stems.Gpu.fits"),
     // The Android canvas calls go to the stand-in Canvas, not straight to Skia's.
     "ui/vis/AcidScene.kt" to listOf("import androidx.compose.ui.graphics.nativeCanvas" to "import android.graphics.nativeCanvas"),
     "ui/vis/ClubScene.kt" to listOf("import androidx.compose.ui.graphics.nativeCanvas" to "import android.graphics.nativeCanvas"),
@@ -40,7 +45,11 @@ val edits = mapOf(
     "ui/LibraryScreen.kt" to listOf("{ fromPhone = true }" to "{ onAddFolder(null) }", "this phone" to "this PC", "This phone" to "This PC"),
     "ui/LibraryIcons.kt" to listOf("This phone" to "This PC"),
     "ui/StatsScreen.kt" to listOf("on this phone" to "on this PC"),
-    "ui/SettingsScreen.kt" to listOf("Following your phone" to "Following Windows", "listOf(\"Phone\"," to "listOf(\"Windows\",", "Keeps going with the screen off" to "Carries on while a set plays", "\"This phone\"" to "\"This PC\""),
+    "ui/SettingsScreen.kt" to listOf("if (remember { Stems.supported(context) }) {" to "run {",
+        "if (!remember { Stems.supported(context) }) return" to
+            "if (!remember { Stems.supported(context) }) return SettingRow(\"Stem separation\", com.autodj.stems.Gpu.why, icon = { IconTile(Color(0xFF7C3AED)) { BarsGlyph(Color.White, 18.dp) } }) {}",
+        "Uses more battery" to "Uses the graphics card more",
+        "Following your phone" to "Following Windows", "listOf(\"Phone\"," to "listOf(\"Windows\",", "Keeps going with the screen off" to "Carries on while a set plays", "\"This phone\"" to "\"This PC\""),
 )
 
 val sharedSources by tasks.registering(Sync::class) {
@@ -94,6 +103,8 @@ val sharedTests by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("shared/test"))
 }
 
+val onnxruntime: Configuration by configurations.creating { isTransitive = false }
+
 kotlin {
     jvmToolchain(21)
     sourceSets {
@@ -115,10 +126,43 @@ sourceSets {
 }
 kotlin.target.compilations.run { getByName("listen").associateWith(getByName("main")) }
 
+/** ONNX Runtime with DirectML, which Microsoft publishes only on NuGet: kept beside Gradle's own downloads. */
+val stemFiles by tasks.registering(Sync::class) {
+    fun nuget(name: String, version: String, sha256: String): File {
+        val f = gradle.gradleUserHomeDir.resolve("caches/firethedj/$name.$version.nupkg")
+        if (!f.exists()) {
+            f.parentFile.mkdirs()
+            val part = File(f.path + ".part")
+            uri("https://api.nuget.org/v3-flatcontainer/$name/$version/$name.$version.nupkg").toURL().openStream().use { i -> part.outputStream().use { i.copyTo(it) } }
+            part.renameTo(f)
+        }
+        val sha = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; sha.update(b, 0, n) } }
+        check(sha.digest().joinToString("") { "%02x".format(it) } == sha256) { "$f is damaged: delete it and build again" }
+        return f
+    }
+    val onnx = onnxruntime
+    from({ zipTree(nuget("microsoft.ml.onnxruntime.directml", "1.24.3", "0d42ecd9a672f8621d238c0edfc243b1087a10fa90d5071399e451311350996b")) }) { include("runtimes/win-x64/native/*.dll") }
+    from({ zipTree(nuget("microsoft.ai.directml", "1.15.4", "4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9")) }) { include("bin/x64-win/DirectML.dll") }
+    from({ zipTree(onnx.singleFile) }) { include("ai/onnxruntime/native/win-x64/onnxruntime4j_jni.dll") }
+    eachFile { path = "windows-x64/stems/$name" }
+    includeEmptyDirs = false
+    into(layout.buildDirectory.dir("files"))
+}
+
+/** Its Java side, without the libraries for every other system. */
+val onnxJar by tasks.registering(Jar::class) {
+    val onnx = onnxruntime
+    from({ zipTree(onnx.singleFile) }) { exclude("ai/onnxruntime/native/**") }
+    archiveFileName = "onnxruntime-java.jar"
+}
+
 val ffmpeg = "7.1-1.5.11"
 val javacpp = "1.5.11"
 
 dependencies {
+    onnxruntime("com.microsoft.onnxruntime:onnxruntime:1.24.3")
+    implementation(files(onnxJar))
     implementation("org.jetbrains.compose.desktop:desktop-jvm-windows-x64:1.7.3")
     implementation(compose.material3)
     implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")
@@ -146,6 +190,12 @@ compose.desktop {
         mainClass = "com.autodj.desktop.MainKt"
         javaHome = javaToolchains.launcherFor(java.toolchain).get().metadata.installationPath.asFile.path
         jvmArgs += listOf("-Xmx768m", "-XX:+UseSerialGC", "-Dfile.encoding=UTF-8")
+        nativeDistributions {
+            packageName = "FireTheDJ"
+            packageVersion = appVersion
+            appResourcesRootDir = layout.dir(stemFiles.map { it.destinationDir })
+            modules("java.management", "java.naming", "jdk.management", "jdk.unsupported", "jdk.crypto.ec", "jdk.charsets")
+        }
     }
 }
 
