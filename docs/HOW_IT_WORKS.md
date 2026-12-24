@@ -86,7 +86,19 @@ Only one move owns a stretch of a song: a mix out first, then the drop's build, 
 
 ## Build me a set (`ui/SetMaker.kt`, `dj/SetBuilder.kt`; screens `ui/BuildSetScreen.kt`, `tv/TvBuildSet.kt`)
 
-Pick a genre, a length and a language. Songs come from the playlists YouTube Music's own editors keep, its song search, and your library. The music store's genre decides what a song is, each one is analysed, and the whole running order is chosen together: smooth tempo and key moves, a peak about every hour, the biggest songs last, no artist twice in a row. Too few that fit makes a shorter set, never a wrong song.
+Pick genres, a length and languages. Songs come from the playlists YouTube Music's own editors keep, its song search, and your library. The music store's genre decides what a song is, each one is analysed, and the whole running order is chosen together: smooth tempo and key moves, a peak about every hour, the biggest songs last, no artist twice in a row. Too few that fit makes a shorter set, never a wrong song.
+
+The phone and the TV show the same three screens (`ui/SetQuestions.kt`) and share the same logic, so the same answers build the same kind of set:
+
+| | Phone | TV |
+|---|---|---|
+| Questions | Genres, length, languages, a screen each | The same |
+| Genres and languages | One or several | The same |
+| Only bangers | On the first screen | The same |
+| Starting choices | No genre, Pre-party, any language | The same |
+| Changing the choices afterwards | They are kept | The same |
+| Getting about | Touch | Remote: a white ring, starting on the first answer |
+| Size | As the phone's text setting | 12% larger, four genres to a row |
 
 ## Casting and the car
 

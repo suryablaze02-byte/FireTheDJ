@@ -106,7 +106,7 @@ private val TV_WHATS_NEW = listOf(
     TourStep(null, "Two new looks", "Chill Drive cruises a neon highway with fireworks on the beat, and Lo-fi Vibe's rooftop city bounces along: ◀ ▶ while the visualizer plays. Karaoke has gone.", since = "1.6.1"),
     TourStep(null, "Now playing on Home", "Home shows the set that's playing, with what's next; OK opens the decks. Crates show a few of their covers.", since = "2.0.0"),
     TourStep(null, "Effects and looks", "On the decks, the Effects box shows the effect playing now and every effect in the mix, with what's coming up. In the visualizer, press OK, then Up, and pick a look by its picture.", since = "2.0.0", art = com.autodj.ui.TourArt.LOOKS),
-    TourStep(null, "Build me a set", "On Home, beside All genres: pick a genre, a length and a language. FireTheDJ finds the songs, checks each one and puts the best in order.", since = "2.7.0"),
+    TourStep(null, "Build me a set", "On Home, beside All genres: pick genres, a length and languages. FireTheDJ finds the songs, checks each one and puts the best in order.", since = "2.7.0"),
     TourStep(null, "Two lyric looks", "While the visualizer plays, ◀ ▶ to Starlight to fly through the words, or Constellation to see each one become a star.", since = "2.8.0"),
 )
 

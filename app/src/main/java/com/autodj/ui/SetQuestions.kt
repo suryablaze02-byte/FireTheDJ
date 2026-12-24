@@ -58,6 +58,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
@@ -68,10 +74,14 @@ import com.autodj.dj.SetLength
 import com.autodj.dj.SetPart
 import com.autodj.remote.YouTubeStreams
 
-/** Build me a set's three questions, a screen each: genres, length, languages. [onBuild] gets the answers. */
+/**
+ * Build me a set's three questions, a screen each: genres, length, languages. [onBuild] gets the answers.
+ * The phone and the TV both show this; with a [remote] each screen starts on its first answer.
+ */
 @UnstableApi
 @Composable
-internal fun SetQuestions(maker: SetMaker, artwork: Map<String, String>, onBuild: (SetAsk) -> Unit, onBack: () -> Unit) {
+fun SetQuestions(maker: SetMaker, artwork: Map<String, String>, onBuild: (SetAsk) -> Unit, onBack: () -> Unit, remote: Boolean = false) {
+    val first = remember { FocusRequester() }
     var step by rememberSaveable { mutableIntStateOf(0) }
     var genres by rememberSaveable { mutableStateOf(listOf<String>()) }
     var bangers by rememberSaveable { mutableStateOf(false) }
@@ -81,22 +91,23 @@ internal fun SetQuestions(maker: SetMaker, artwork: Map<String, String>, onBuild
     val ask = SetAsk(SetMaker.GENRES.filter { it in genres }, length, SetMaker.LANGUAGES.filter { it in languages }, bangers)
     val back: () -> Unit = { if (step > 0) step -= 1 else onBack() }
     BackHandler(onBack = back)
+    if (remote) LaunchedEffect(step) { runCatching { first.requestFocus() } }
     when (step) {
         0 -> Question(
             0, "What are we dancing to?", "Pick one or mix a few.", back,
             button = if (genres.isEmpty()) "Pick a genre" else "Next · ${genres.size} genre${if (genres.size == 1) "" else "s"}",
             enabled = genres.isNotEmpty(), onButton = { step = 1 },
-            above = { OnlyBangersRow(bangers, { bangers = it }, hint = "The hits everyone knows") },
+            above = { OnlyBangersRow(bangers, { bangers = it }, Modifier.remoteFocus(RoundedCornerShape(16.dp)), hint = "The hits everyone knows") },
         ) { columns ->
-            Grid(SetMaker.GENRES, columns) { g, m -> GenreCard(g, g in genres, maker, artwork, m) { genres = genres.toggled(g) } }
+            Grid(SetMaker.GENRES, columns) { g, m -> GenreCard(g, g in genres, maker, artwork, m.firstAt(first, g == SetMaker.GENRES.first())) { genres = genres.toggled(g) } }
         }
         1 -> Question(1, "How long is the party?", "The DJ paces the set to fit.", back, "Next · ${length.phrase}", onButton = { step = 2 }) { columns ->
             Column(Modifier.selectableGroup()) {
-                Grid(SetLength.entries, columns / 2) { l, m -> LengthCard(l, l == length, m) { length = l } }
+                Grid(SetLength.entries, columns / 2) { l, m -> LengthCard(l, l == length, m.firstAt(first, l == length)) { length = l } }
             }
         }
         else -> Question(2, "Who should be singing?", "Pick one or mix a few languages.", back, "Build my set", onButton = { onBuild(ask) }) { columns ->
-            AnyLanguage(languages.isEmpty()) { languages = emptyList() }
+            AnyLanguage(languages.isEmpty(), Modifier.focusRequester(first)) { languages = emptyList() }
             Grid(SetMaker.LANGUAGES, columns) { l, m -> LanguageCard(l, l in languages, m) { languages = languages.toggled(l) } }
             val online = remember { YouTubeStreams.supported() }
             Text(
@@ -105,6 +116,16 @@ internal fun SetQuestions(maker: SetMaker, artwork: Map<String, String>, onBuild
             )
         }
     }
+}
+
+private fun Modifier.firstAt(focus: FocusRequester, here: Boolean) = if (here) focusRequester(focus) else this
+
+/** Shows where a remote or a keyboard is: a little larger, with a ring. Touch never focuses, so it changes nothing there. */
+@Composable
+internal fun Modifier.remoteFocus(shape: Shape): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    return onFocusChanged { focused = it.isFocused }.scale(if (focused) 1.03f else 1f)
+        .then(if (focused) Modifier.border(4.dp, Glass.Text, shape) else Modifier)
 }
 
 private fun List<String>.toggled(one: String) = if (one in this) this - one else this + one
@@ -124,7 +145,7 @@ private fun Question(
         val columns = if (maxWidth >= 640.dp) 4 else 2
         Column(Modifier.widthIn(max = 900.dp).fillMaxSize().padding(horizontal = 16.dp)) {
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassIconButton("Back", size = 48.dp, onClick = onBack) { Icon(Icons.Filled.KeyboardArrowLeft, null, tint = Glass.Text) }
+                GlassIconButton("Back", size = 48.dp, modifier = Modifier.remoteFocus(CircleShape), onClick = onBack) { Icon(Icons.Filled.KeyboardArrowLeft, null, tint = Glass.Text) }
                 StepBar(step, 3, Modifier.weight(1f))
                 Text("${step + 1} of 3", color = Glass.Muted, fontSize = 14.sp, modifier = Modifier.clearAndSetSemantics {})
             }
@@ -141,7 +162,7 @@ private fun Question(
                 if (short) above()
             }
             if (!short) above()
-            StartButton(button, enabled, true, Modifier.padding(top = 10.dp, bottom = 12.dp), onButton, play = false)
+            StartButton(button, enabled, true, Modifier.padding(top = 10.dp, bottom = 12.dp).remoteFocus(RoundedCornerShape(30.dp)), onButton, play = false)
         }
     }
 }
@@ -188,7 +209,7 @@ private fun GenreCard(genre: String, on: Boolean, maker: SetMaker, artwork: Map<
     val look = GENRE_LOOKS.getValue(genre)
     // The listener's own covers once there are enough for a fan; well-known ones until then.
     val mine = remember(genre, artwork) { maker.coversOf(genre).filter { it.uri in artwork } }
-    Box(modifier.heightIn(min = 118.dp).setCard(on, look.glow).toggleable(on, role = Role.Checkbox) { onToggle() }) {
+    Box(modifier.remoteFocus(CARD).heightIn(min = 118.dp).setCard(on, look.glow).toggleable(on, role = Role.Checkbox) { onToggle() }) {
         Column(Modifier.padding(14.dp)) {
             if (mine.size == 3) CoverFan(mine, artwork, 40.dp, Modifier.clearAndSetSemantics {}) else Fan(look.covers, 40.dp)
             Text(genre, color = Glass.Text, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
@@ -223,7 +244,7 @@ private fun Photo(id: String, px: Int, modifier: Modifier) {
 private fun LengthCard(length: SetLength, on: Boolean, modifier: Modifier, onPick: () -> Unit) {
     val arc = remember(length) { SetBuilder.arcOf(length.songs) }
     Row(
-        modifier.heightIn(min = 112.dp).setCard(on, LENGTH_GLOWS.getValue(length), wide = true).selectable(on, role = Role.RadioButton, onClick = onPick)
+        modifier.remoteFocus(CARD).heightIn(min = 112.dp).setCard(on, LENGTH_GLOWS.getValue(length), wide = true).selectable(on, role = Role.RadioButton, onClick = onPick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -259,8 +280,8 @@ private fun LanguageCard(language: String, on: Boolean, modifier: Modifier, onTo
 }
 
 @Composable
-private fun AnyLanguage(on: Boolean, onPick: () -> Unit) {
-    PhotoCard(on, Modifier.fillMaxWidth().height(112.dp), Role.RadioButton, onPick, {
+private fun AnyLanguage(on: Boolean, modifier: Modifier, onPick: () -> Unit) {
+    PhotoCard(on, modifier.fillMaxWidth().height(112.dp), Role.RadioButton, onPick, {
         Row(Modifier.matchParentSize()) { ANY_PHOTOS.forEach { Box(Modifier.weight(1f).fillMaxHeight()) { Photo(it, 360, Modifier.matchParentSize()) } } }
     }) {
         Text("Any language", color = Color.White, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
@@ -271,7 +292,7 @@ private fun AnyLanguage(on: Boolean, onPick: () -> Unit) {
 /** A card that is a picture, darker toward the words at its foot so they read on any photo. */
 @Composable
 private fun PhotoCard(on: Boolean, modifier: Modifier, role: Role, onClick: () -> Unit, photo: @Composable BoxScope.() -> Unit, words: @Composable () -> Unit) {
-    Box(modifier.clip(CARD).background(Color(0xFF26262B)).toggleable(on, role = role) { onClick() }) {
+    Box(modifier.remoteFocus(CARD).clip(CARD).background(Color(0xFF26262B)).toggleable(on, role = role) { onClick() }) {
         photo()
         Box(
             Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 0.9f to Color.Black.copy(alpha = 0.85f)))

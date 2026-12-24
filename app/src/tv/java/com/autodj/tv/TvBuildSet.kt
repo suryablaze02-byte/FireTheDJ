@@ -10,8 +10,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,8 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,7 +34,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +45,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,12 +56,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
-import com.autodj.analysis.Genres
 import com.autodj.dj.EngineState
 import com.autodj.dj.SetBuilder
-import com.autodj.dj.SetLength
 import com.autodj.model.TrackInfo
-import com.autodj.remote.YouTubeStreams
 import com.autodj.ui.AmbientLight
 import com.autodj.ui.Artwork
 import com.autodj.ui.BuildState
@@ -75,8 +67,8 @@ import com.autodj.ui.DjViewModel
 import com.autodj.ui.Glass
 import com.autodj.ui.PauseIcon
 import com.autodj.ui.PlayIcon
-import com.autodj.ui.SetAsk
 import com.autodj.ui.SetMaker
+import com.autodj.ui.SetQuestions
 import com.autodj.ui.SongCover
 import com.autodj.ui.Summary
 import com.autodj.ui.SwapGlyph
@@ -86,7 +78,7 @@ import com.autodj.ui.glass
 import com.autodj.ui.tempoAndKey
 
 /**
- * Build me a set for the remote: choose, watch it being built, swap songs, start. Back while it
+ * Build me a set for the remote: the phone's own questions (see [SetQuestions]), then watch it being built, swap songs, start. Back while it
  * builds goes home and lets it carry on; Back from a finished set goes back to the choices.
  */
 @UnstableApi
@@ -97,19 +89,16 @@ fun TvBuildSet(vm: DjViewModel, onHome: () -> Unit, onDecks: () -> Unit) {
     val state by vm.engine.state.collectAsStateWithLifecycle()
     val artwork by vm.artwork.collectAsStateWithLifecycle()
     val startedEarly by vm.startedEarly.collectAsStateWithLifecycle()
-    var genre by rememberSaveable { mutableStateOf(Genres.POP) }
-    var length by rememberSaveable { mutableStateOf(SetLength.ONE_HOUR) }
-    var language by rememberSaveable { mutableStateOf<String?>(null) }
+    // The answers stay for "Change the choices" while the set is built, as on the phone.
+    val answers = rememberSaveableStateHolder()
     KeepScreenOn()
 
     Box(Modifier.fillMaxSize()) {
         AmbientLight(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp).padding(top = 24.dp)) {
             when (val s = build) {
-                is BuildState.Idle -> {
-                    BackHandler(onBack = onHome)
-                    val ask = SetAsk(listOf(genre), length, listOfNotNull(language))
-                    Choose(ask, maker, { genre = it }, { length = it }, { language = it }) { vm.buildSet(ask) }
+                is BuildState.Idle -> answers.SaveableStateProvider("questions") {
+                    Larger { SetQuestions(maker, artwork, vm::buildSet, onHome, remote = true) }
                 }
                 is BuildState.Building -> {
                     BackHandler(onBack = onHome)
@@ -154,44 +143,6 @@ private fun Pill(label: String, modifier: Modifier = Modifier, main: Boolean = f
     ) {
         if (play) PlayIcon(ink, Modifier.size(20.dp))
         Text(label, color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-    }
-}
-
-@UnstableApi
-@Composable
-private fun Choose(ask: SetAsk, maker: SetMaker, onGenre: (String) -> Unit, onLength: (SetLength) -> Unit, onLanguage: (String?) -> Unit, onBuild: () -> Unit) {
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-    val online = remember { YouTubeStreams.supported() }
-    Title("Build me a set")
-    Choices("Genre", SetMaker.GENRES, ask.genres.single(), { it }, { it }, first, onGenre)
-    Choices("Length", SetLength.entries, ask.length, { it.label }, { it.spoken }, null, onLength)
-    Choices("Language", listOf(null) + SetMaker.LANGUAGES, ask.languages.singleOrNull(), { it ?: "Any" }, { it ?: "Any" }, null, onLanguage)
-    Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-        Pill("Build my set", Modifier.width(260.dp), main = true, onClick = onBuild)
-        Text(if (online) "Uses about ${maker.megabytes(ask)} MB of data" else "Uses your songs. Finding more needs Android 13.", color = Glass.Muted, fontSize = 16.sp)
-    }
-}
-
-/** One question and its answers; [first] goes to the answer chosen now. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun <T> Choices(title: String, options: List<T>, picked: T, label: (T) -> String, spoken: (T) -> String, first: FocusRequester?, onPick: (T) -> Unit) {
-    Text(title, color = Glass.Text, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp).semantics { heading() })
-    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        options.forEach { o ->
-            val on = o == picked
-            val interaction = remember { MutableInteractionSource() }
-            val focused by interaction.collectIsFocusedAsState()
-            Box(
-                Modifier.then(if (on && first != null) Modifier.focusRequester(first) else Modifier).height(48.dp).scale(if (focused) 1.05f else 1f)
-                    .glass(CircleShape, if (on) Glass.FireSelected else if (focused) Glass.FillSelected else Glass.Fill)
-                    .border(if (focused) 3.dp else 2.dp, if (focused) Glass.Text else if (on) Glass.Ember else Color.Transparent, CircleShape)
-                    .selectable(on, interaction, indication = null, role = Role.RadioButton) { onPick(o) }
-                    .semantics { contentDescription = spoken(o) }.padding(horizontal = 20.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(label(o), color = Glass.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
-        }
     }
 }
 
