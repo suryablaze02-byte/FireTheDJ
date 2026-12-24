@@ -706,6 +706,8 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             )
                 .also {
                     a.plan = mergedPlan(ta, perf, it)
+                    // The line B finishes is heard in A's own key: no lift on the way there.
+                    if (it.recipe == Recipe.WORD_PLAY) lifted = true
                     Log.i(
                         TAG,
                         "plan \"${ta.title}\" → \"${chosen.title}\": ${it.description} · effects ${formatSec(it.startSec)}, " +

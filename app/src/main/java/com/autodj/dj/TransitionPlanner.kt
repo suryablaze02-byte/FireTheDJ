@@ -302,7 +302,7 @@ object TransitionPlanner {
 
     /** How a word-play mix bridges the tempo gap between the songs. */
     enum class WordBridge(val label: String) {
-        /** Up to [LOCK_GAP]: A eased to B's tempo before its line, so B comes in on the beat. */
+        /** Up to [MAX_RAMP]: A eased to B's tempo before its line, its key locked, so B comes in on the beat. */
         LOCKED("locked"),
 
         /** Further apart: A's last loop rings out in an echo and a reverb wash, under B at its own tempo. */
@@ -351,7 +351,7 @@ object TransitionPlanner {
             return null
         }
         wordPlayNote = "using ${link.label} (score ${"%.1f".format(link.score)})"
-        val bridge = if (abs(speed - 1) <= LOCK_GAP) WordBridge.LOCKED else WordBridge.ECHO
+        val bridge = if (abs(1 / speed - 1) <= MAX_RAMP) WordBridge.LOCKED else WordBridge.ECHO
         val locked = bridge == WordBridge.LOCKED
         val aBeat = a.beatSec
         // A's loop starts on the quarter beat its line starts in. B's cue mark goes back to the half beat its line
@@ -411,9 +411,6 @@ object TransitionPlanner {
 
     /** A word-play cut doesn't click: 12 ms. */
     private const val CUT_SEC = 0.012
-
-    /** The largest tempo gap A eases across before its line (see [WordBridge]). */
-    const val LOCK_GAP = 0.06
 
     /** How much clearer than the minimum a link must be for a Smooth set to cut for it. */
     private const val SMOOTH_WORD_MARGIN = 0.8

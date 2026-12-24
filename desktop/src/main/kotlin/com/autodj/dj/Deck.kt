@@ -152,6 +152,9 @@ class Deck(context: Context) {
         private const val FADE_STEPS = 10
         private val all = java.util.concurrent.CopyOnWriteArrayList<Deck>()
 
+        /** Moves on to [sec] in a song that is playing: only for test runs, which needn't sit through it. */
+        internal fun jump(uri: String, sec: Double) = all.filter { it.track?.uri == uri && it.player.isPlaying }.forEach { it.seek(sec) }
+
         /** What [v]'s song sounds like now, by its deck's plan and crossfade. */
         internal fun parts(v: DeckVisual): Parts? {
             val deck = all.filter { it.track?.uri == v.uri }.minByOrNull { kotlin.math.abs(it.positionSec - v.positionSec) } ?: return null

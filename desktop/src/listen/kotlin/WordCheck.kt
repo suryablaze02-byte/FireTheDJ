@@ -3,6 +3,7 @@ package com.autodj.desktop
 import android.net.Uri
 import com.autodj.analysis.AnalysisJobs
 import com.autodj.analysis.PcmDecoder
+import com.autodj.dj.Deck
 import com.autodj.dj.EngineHolder
 import com.autodj.dj.MixMode
 import com.autodj.dj.Recipe
@@ -102,13 +103,22 @@ private suspend fun check(args: Array<String>) {
         delay(1500)
     }
     var from = -1.0
+    var jumps = 0
     while (true) {
+        // No need to hear the whole song: on to its hook replay, then to just before the mix.
+        val at = engine.state.value.current?.positionSec ?: 0.0
+        val to = engine.state.value.exitSec?.let { it - 45 } ?: 48.0
+        if (at > 1 && at < to - 2 && jumps < if (engine.state.value.exitSec == null) 1 else 2) {
+            jumps = if (engine.state.value.exitSec == null) 1 else 2
+            withContext(Dispatchers.Main) { Deck.jump(pair[0].uri, to) }
+            println("JUMPED from $at to $to")
+        }
         delay(100)
         val s = engine.state.value
         val start = s.exitSec
-        // Only the mix is recorded, from 20 s before B.
-        if (from < 0 && start != null && (s.current?.positionSec ?: 0.0) > start - 20) { from = s.current!!.positionSec; Mixer.tap = { sound.write(it) }; println("RECORDED from ${s.current!!.title} $from, B due $start") }
-        if (from >= 0 && sound.size() > 44100 * 4 * 32) break
+        // Only the mix is recorded, from 40 s before B.
+        if (from < 0 && start != null && (s.current?.positionSec ?: 0.0) > start - 40) { from = s.current!!.positionSec; Mixer.tap = { sound.write(it) }; println("RECORDED from ${s.current!!.title} $from, B due $start") }
+        if (from >= 0 && sound.size() > 44100 * 4 * 48) break
     }
     val pcm = sound.toByteArray()
     AudioSystem.write(AudioInputStream(ByteArrayInputStream(pcm), AudioFormat(44100f, 16, 2, true, false), pcm.size / 4L), AudioFileFormat.Type.WAVE, File(wav))

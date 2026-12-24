@@ -177,13 +177,18 @@ class WordPlayTest {
         // 120 → 124: locked to A's tempo.
         val near = planInto(124.0)
         assertTrue(near.description, near.description.contains("locked") && near.beatmatched)
-        // Further apart: B at its own tempo, straight from its cue mark, under A's echo and a reverb wash.
+        // Further apart: A climbs to B's tempo before its line, and is there when the loops start.
         for (bpm in listOf(140.0, 170.0)) {
             val far = planInto(bpm)
-            assertTrue(far.description, far.description.contains("echo bridge") && !far.beatmatched)
-            assertTrue(far.aPlan.uses(com.autodj.dj.fx.FxType.REVERB))
+            assertTrue(far.description, far.description.contains("locked") && far.beatmatched)
+            assertEquals(bpm / 120, far.aSpeedRamp!!.to.toDouble(), 1e-4)
+            assertEquals(far.startSec, far.aSpeedRamp!!.end, 1e-9)
             assertTrue(far.entrySec <= 21.1 && 21.1 - far.entrySec <= 30.0 / bpm)
         }
+        // Too far to climb: straight from B's cue mark, under A's echo and a reverb wash.
+        val echo = planInto(178.0)
+        assertTrue(echo.description, echo.description.contains("echo bridge") && !echo.beatmatched)
+        assertTrue(echo.aPlan.uses(com.autodj.dj.fx.FxType.REVERB))
     }
 
     @Test

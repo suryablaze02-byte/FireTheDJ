@@ -6,7 +6,7 @@
    This file is licensed under the Apache 2.0 license.
 */
 
-// Changed for FireTheDJ: inputPending() added.
+// Changed for FireTheDJ: inputPending() added; a change of speed takes effect at once (see keepUpWith).
 
 package sonic;
 
@@ -972,6 +972,32 @@ public class Sonic {
         removeInputSamples(position);
     }
 
+    // FireTheDJ: the speed the wait in remainingInputToCopy was worked out for.
+    private float copySpeed = 1.0f;
+
+    // How many pitch periods are copied as they are for each one skipped or repeated.
+    private static double copiedPerPeriod(float s)
+    {
+        if(s > 1.0f) {
+            return s < 2.0f ? (2.0 - s)/(s - 1.0) : 0.0;
+        }
+        return s > 0.5f ? (2.0*s - 1.0)/(1.0 - s) : 0.0;
+    }
+
+    // FireTheDJ: close to normal speed the next change is a long way off, up to minutes of sound. When
+    // the speed moves before then, what is left of the wait shrinks or grows to suit the new speed;
+    // without this a deck easing to another tempo went on playing at its old one.
+    private void keepUpWith(float s)
+    {
+        if(s != copySpeed) {
+            double before = copiedPerPeriod(copySpeed);
+            boolean sameWay = (s > 1.0f) == (copySpeed > 1.0f);
+            remainingInputToCopy = sameWay && before > 0.0 ?
+                (int)Math.min(Integer.MAX_VALUE, remainingInputToCopy*copiedPerPeriod(s)/before) : 0;
+            copySpeed = s;
+        }
+    }
+
     // Resample as many pitch periods as we have buffered on the input.  Scale the output by the volume.
     private void processStreamInput()
     {
@@ -983,6 +1009,7 @@ public class Sonic {
             r *= pitch;
         }
         if(s > 1.00001 || s < 0.99999) {
+            keepUpWith(s);
             changeSpeed(s);
         } else {
             copyToOutput(inputBuffer, 0, numInputSamples);
