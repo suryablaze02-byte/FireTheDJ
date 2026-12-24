@@ -1,0 +1,158 @@
+plugins {
+    kotlin("jvm") version "2.0.20"
+    kotlin("plugin.compose") version "2.0.20"
+    id("org.jetbrains.compose") version "1.7.3"
+}
+
+val app = rootDir.resolve("../app")
+val appVersion = Regex("versionName = \"([^\"]+)\"").find(app.resolve("build.gradle.kts").readText())!!.groupValues[1]
+
+/** Android-only files, and the ones src/main/kotlin has a Windows version of. */
+val notShared = listOf(
+    "AppLaunch.kt", "cast/**", "ui/MainActivity.kt", "ui/DjScreen.kt",
+    "dj/Deck.kt", "dj/EnginePlayer.kt", "dj/MixFocus.kt", "dj/MixService.kt", 
+    "analysis/AnalysisService.kt", "analysis/FolderScanner.kt", "analysis/PcmDecoder.kt",
+    "update/UpdateInstallReceiver.kt", "update/Updates.kt",
+)
+
+/**
+ * The phone app's own sources, copied with the few edits Windows needs. Everything else they use from
+ * Android is stood in for by the small classes in src/main/kotlin/android and androidx. An edit whose
+ * text is no longer there stops the build, so a change on the phone side can't silently drop it.
+ */
+val edits = mapOf(
+    // The full model: 7.8 s chunks, the length Demucs was trained on.
+    "dj/stems/DemucsDsp.kt" to listOf("const val CHUNK = 171990" to "const val CHUNK = 343980"),
+    "dj/stems/StemModel.kt" to listOf(
+        "htdemucs-short-v1.onnx" to "htdemucs-full-v1.onnx",
+        "download/stems-v1/" to "download/stems-full-v1/",
+        "171_416_005L" to "185_292_370L",
+        "151345d2459470b41f0b252b59cd06e6a355b7eb14b038ad4dec1fdc95de064e" to "098cd05f99427a72d7833ef8a387151108a08f62363b8cf62d2a46fe7500f465",
+    ),
+    // The Android canvas calls go to the stand-in Canvas, not straight to Skia's.
+    "ui/vis/AcidScene.kt" to listOf("import androidx.compose.ui.graphics.nativeCanvas" to "import android.graphics.nativeCanvas"),
+    "ui/vis/ClubScene.kt" to listOf("import androidx.compose.ui.graphics.nativeCanvas" to "import android.graphics.nativeCanvas"),
+    "ui/vis/DriveScene.kt" to listOf("import androidx.compose.ui.graphics.nativeCanvas" to "import android.graphics.nativeCanvas"),
+    "ui/vis/LyricLooks.kt" to listOf("import androidx.compose.ui.graphics.nativeCanvas" to "import android.graphics.nativeCanvas"),
+    // Skia takes a shader's uniforms when it is made, so it is made for each frame.
+    "ui/vis/TripShaders.kt" to listOf("private val brush = ShaderBrush(shader)" to "", "drawRect(brush)" to "drawRect(ShaderBrush(shader))"),
+    // Windows' own folder window opens straight away, and it's a PC.
+    "ui/LibraryScreen.kt" to listOf("{ fromPhone = true }" to "{ onAddFolder(null) }", "this phone" to "this PC", "This phone" to "This PC"),
+    "ui/LibraryIcons.kt" to listOf("This phone" to "This PC"),
+    "ui/StatsScreen.kt" to listOf("on this phone" to "on this PC"),
+    "ui/SettingsScreen.kt" to listOf("Following your phone" to "Following Windows", "\"This phone\"" to "\"This PC\""),
+)
+
+val sharedSources by tasks.registering(Sync::class) {
+    from(app.resolve("src/main/java")) { exclude(notShared.map { "com/autodj/$it" }) }
+    from(app.resolve("src/foss/java"))
+    into(layout.buildDirectory.dir("shared/src"))
+    inputs.property("edits", edits.toString())
+    doLast {
+        val root = destinationDir.resolve("com/autodj")
+        for ((name, changes) in edits) {
+            val f = root.resolve(name)
+            var text = f.readText()
+            for ((old, new) in changes) {
+                check(old in text) { "$name no longer has \"$old\": update desktop/build.gradle.kts" }
+                text = text.replace(old, new)
+            }
+            f.writeText(text)
+        }
+        // Only the half of this file that reads YouTube audio; the rest feeds ExoPlayer.
+        val yt = root.resolve("remote/YouTubeMedia.kt")
+        val text = yt.readText().replace("\r\n", "\n")
+        val reader = text.indexOf("/**\n * A YouTube track for [android.media.MediaExtractor]")
+        check(reader > 0) { "YouTubeMedia.kt changed: update desktop/build.gradle.kts" }
+        yt.writeText(
+            "package com.autodj.remote\n\nimport android.media.MediaDataSource\nimport android.util.Log\nimport java.io.IOException\n" +
+                "import java.net.HttpURLConnection\nimport java.net.URL\nimport kotlin.math.min\n\n" +
+                "private const val RANGE_BYTES = 1024L * 1024\nprivate val REFUSED = setOf(403, 404, 410)\n\n" + text.substring(reader),
+        )
+        root.resolve("BuildConfig.kt").writeText(
+            """
+            package com.autodj
+
+            object BuildConfig {
+                const val VERSION_NAME = "$appVersion"
+                const val FLAVOR_device = "phone"
+                const val JAMENDO_CLIENT_ID = ""
+                const val DEBUG = false
+                const val CASTING = false
+                const val SELF_UPDATE = true
+            }
+            """.trimIndent(),
+        )
+    }
+}
+
+val sharedTests by tasks.registering(Sync::class) {
+    from(app.resolve("src/test/java")) {
+        // These check the Android decoder and the APK updater.
+        exclude("**/PcmDecoderTest.kt", "**/update/**")
+    }
+    into(layout.buildDirectory.dir("shared/test"))
+}
+
+kotlin {
+    jvmToolchain(21)
+    sourceSets {
+        main { kotlin.srcDir(sharedSources) }
+        test { kotlin.srcDir(sharedTests) }
+    }
+}
+
+sourceSets {
+    main { resources.srcDir(tasks.register<Sync>("sharedResources") {
+        from(app.resolve("src/main/res/raw")) { into("raw") }
+        into(layout.buildDirectory.dir("shared/res"))
+    }) }
+    test { resources.srcDir(app.resolve("src/test/resources")) }
+    create("listen") {
+        compileClasspath += main.get().output + main.get().compileClasspath
+        runtimeClasspath += main.get().output + main.get().runtimeClasspath
+    }
+}
+kotlin.target.compilations.run { getByName("listen").associateWith(getByName("main")) }
+
+val ffmpeg = "7.1-1.5.11"
+val javacpp = "1.5.11"
+
+dependencies {
+    implementation("org.jetbrains.compose.desktop:desktop-jvm-windows-x64:1.7.3")
+    implementation(compose.material3)
+    implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")
+    implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
+    implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.8.1")
+    implementation("org.json:json:20240303")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
+    // Decoding every format the phone plays (LGPL build).
+    implementation("org.bytedeco:ffmpeg:$ffmpeg")
+    implementation("org.bytedeco:javacpp:$javacpp")
+    runtimeOnly("org.bytedeco:ffmpeg:$ffmpeg:windows-x86_64")
+    runtimeOnly("org.bytedeco:javacpp:$javacpp:windows-x86_64")
+    // Windows calls: the folder window, and its ICU for lyrics in Telugu, Hindi… into Latin letters.
+    implementation("net.java.dev.jna:jna:5.15.0")
+    testImplementation("junit:junit:4.13.2")
+}
+
+tasks.test {
+    maxHeapSize = "1g"
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.autodj.desktop.MainKt"
+        javaHome = javaToolchains.launcherFor(java.toolchain).get().metadata.installationPath.asFile.path
+        jvmArgs += listOf("-Xmx768m", "-XX:+UseSerialGC", "-Dfile.encoding=UTF-8")
+    }
+}
+
+/** A set played for real from a folder, without a window or a sound, and recorded: ./gradlew -p desktop listen --args="<folder> <songs> <seconds> <out.wav>" */
+tasks.register<JavaExec>("listen") {
+    mainClass = "com.autodj.desktop.ListenKt"
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets["listen"].runtimeClasspath
+    jvmArgs("-Xmx768m", "-XX:+UseSerialGC", "-Dfirethedj.silent=1", "-Dfirethedj.home=" + layout.buildDirectory.dir("listen").get().asFile)
+}
