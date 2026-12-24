@@ -178,6 +178,12 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     private var heardMs = 0L
 
     private val decks = arrayOf(Deck(context), Deck(context))
+
+    init {
+        // The TV has lyrics for word play only: a vocal tease leans on stems, which a TV can't separate.
+        if (ON_TV) Moves.vocalTease = false
+    }
+
     private var main = 0
     private val played = mutableListOf<TrackInfo>()
     private val remaining = mutableListOf<TrackInfo>()
@@ -243,8 +249,13 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     private var plan: Transition? = null
     private val history = mutableListOf<Recipe>()
 
-    /** Timed words for planning word-play mixes: the phone app only for now; the TV shows lyrics but mixes without them. */
-    private val wordPlayLyrics: (TrackInfo) -> TimedLyrics? = if (BuildConfig.FLAVOR_device == "phone") LyricsStore::get else { _ -> null }
+    /**
+     * Timed words for planning word-play mixes. A TV's storage and chip are slow, so there the set's
+     * lyrics are read in the background first ([readLyrics]); until then its mixes go without.
+     */
+    private val wordPlayLyrics: (TrackInfo) -> TimedLyrics? = { if (ON_TV && !lyricsRead) null else LyricsStore.get(it) }
+    @Volatile
+    private var lyricsRead = false
     private var loaded = false
     private var started = false
     private var paused = false
@@ -373,7 +384,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             if (focus.request()) decks[0].player.play() else paused = true
         }
         runLoop()
-        if (BuildConfig.FLAVOR_device == "phone") logWordPlayChances(tracks)
+        readLyrics(tracks)
     }
 
     /**
@@ -420,12 +431,19 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     }
 
     /**
-     * How much word play this set can have: songs with lyrics, and pairs where one can
-     * finish a line the other sings. Logged once per set, off the main thread.
+     * Reads the set's lyrics, and logs how much word play it can have: songs with lyrics, and pairs
+     * where one can finish a line the other sings. Once per set, off the main thread.
      */
-    private fun logWordPlayChances(tracks: List<TrackInfo>) {
+    private fun readLyrics(tracks: List<TrackInfo>) {
+        lyricsRead = false
         scope.launch(Dispatchers.Default) {
-            val withLyrics = tracks.mapNotNull { t -> wordPlayLyrics(t)?.let { t to it } }
+            val withLyrics = tracks.mapNotNull { t -> LyricsStore.get(t)?.let { t to it } }
+            lyricsRead = true
+            // Every pair of a big set would keep a TV's chip busy for minutes, only for the log.
+            if (ON_TV) {
+                Log.i(TAG, "word play: lyrics for ${withLyrics.size} of ${tracks.size} songs")
+                return@launch
+            }
             var pairs = 0
             for ((a, la) in withLyrics) for ((b, lb) in withLyrics) {
                 if (a !== b && WordPlay.sharedWords(la, a.beatSec, lb, b.durationSec) > 0) pairs++
@@ -662,16 +680,14 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                 skippedRun.clear()
             }
             next?.let { nx ->
-                if (BuildConfig.FLAVOR_device == "phone") {
-                    val mine = wordPlayLyrics(ta)
-                    val theirs = wordPlayLyrics(nx)
-                    Log.i(TAG, "next \"${nx.title}\": " + when {
-                        mine == null -> "no lyrics for the playing song"
-                        theirs == null -> "no lyrics for it"
-                        WordPlay.sharedWords(mine, ta.beatSec, theirs, nx.durationSec) > 0 -> "can finish a line of the playing song"
-                        else -> "no line to finish"
-                    })
-                }
+                val mine = wordPlayLyrics(ta)
+                val theirs = wordPlayLyrics(nx)
+                Log.i(TAG, "next \"${nx.title}\": " + when {
+                    mine == null -> "no lyrics for the playing song"
+                    theirs == null -> "no lyrics for it"
+                    WordPlay.sharedWords(mine, ta.beatSec, theirs, nx.durationSec) > 0 -> "can finish a line of the playing song"
+                    else -> "no line to finish"
+                })
             }
             refreshQueue(ta)
         }
@@ -713,7 +729,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                         "plan \"${ta.title}\" → \"${chosen.title}\": ${it.description} · effects ${formatSec(it.startSec)}, " +
                             "B in ${formatSec(it.exitSec)} (B from ${formatSec(it.entrySec)}), done ${formatSec(it.endSec)}",
                     )
-                    if (BuildConfig.FLAVOR_device == "phone") Log.i(TAG, "word play: ${TransitionPlanner.wordPlayNote}")
+                    Log.i(TAG, "word play: ${TransitionPlanner.wordPlayNote}")
                     if (BuildConfig.FLAVOR_device == "phone") Log.i(TAG, "vocal tease: ${TransitionPlanner.teaseGates.joinToString(" · ").ifEmpty { "not looked at" }}")
                     separateFor(ta, chosen, it)
                     perf?.let { p -> separateTricks(a, ta, p, min(it.startSec, it.exitSec)) }
@@ -1508,6 +1524,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         /** How long before a word-play cut the visualizer announces it. */
         const val WORD_CUE_SEC = 8.0
         const val TICK_MS = 15L
+        val ON_TV = BuildConfig.FLAVOR_device == "tv"
         const val ADJUST_MS = 150L
         const val PRELOAD_SEC = 14.0
 

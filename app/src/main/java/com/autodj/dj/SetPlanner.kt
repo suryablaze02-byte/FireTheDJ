@@ -104,13 +104,22 @@ object SetPlanner {
         val pull = if (energy == SetEnergy.PLANNED) SHAPE_WEIGHT else CHOSEN_ENERGY_WEIGHT
         val keepsFinale = energy == SetEnergy.PLANNED || energy == SetEnergy.BANGERS
         val away = changeOfCourse(avoid, shape)
-        val costs = remaining.associateWith {
-            transitionCost(current, it) - (if (mine != null && wordFriendly(current, it)) wordBonus(WordPlay.sharedWords(mine, current.beatSec, lyrics(it), it.durationSec)) else 0.0) +
+        val plain = remaining.associateWith {
+            transitionCost(current, it) +
                 (if (shape != null && target != null) pull * abs(shape.energyOf(it) - target) else 0.0) +
                 (if (shape != null && keepsFinale && shape.heldForFinale(it, progress)) FINALE_HOLD else 0.0) +
                 away(it)
         }
-        val best = costs.values.min()
+        // Looking for shared words is slow, so the likeliest songs go first and the search ends at the
+        // first song that couldn't be chosen even if it finished a whole phrase.
+        val costs = mutableMapOf<TrackInfo, Double>()
+        var best = Double.POSITIVE_INFINITY
+        for ((track, cost) in plain.entries.sortedBy { it.value }) {
+            if (cost - PHRASE_LINK_BONUS > best + VARIETY_MARGIN) break
+            val bonus = if (mine != null && wordFriendly(current, track)) wordBonus(WordPlay.sharedWords(mine, current.beatSec, lyrics(track), track.durationSec)) else 0.0
+            costs[track] = cost - bonus
+            best = minOf(best, cost - bonus)
+        }
         if (random == null) return costs.minBy { it.value }.key
         return costs.filterValues { it <= best + VARIETY_MARGIN }.keys.random(random)
     }
