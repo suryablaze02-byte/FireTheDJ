@@ -30,6 +30,7 @@ The technical tour: how a track is understood, how the next track and the transi
 - **Tempo push:** +2.5% (key-locked) across the first full main section, to lift energy.
 - **Loop-roll build:** the 2 bars before a drop become a roll tightening 1 → ½ → ¼ → ⅛ beat under a rising high-pass, released on the drop.
 - **Hook replay:** the same track is cued at the hook on the spare deck; on the jump bar the decks crossfade on the beat (with an echo across the cut), so the hook plays twice.
+- **One-beat cut** (`dj/OneBeatCut.kt`): beat 4 of the bar before a big section goes silent, and the song is back 10 ms before beat 1, so the first hit is whole. Only on loud run-ups (last bar ≥ 0.70 of full energy; a quieter one already has its own gap), into a section ≥ 0.85, on a phrase start, with a steady beat grid. At most once a song, never two songs running, and never where another move is at work. Smooth ducks the beat by about 12 dB instead. Only the volume moves: the song runs on underneath, so nothing shifts and it always comes back.
 - **Key matching:** for overlaps, the incoming track is pitched up to ±2 semitones (tempo unchanged) so the keys sit together on the Camelot wheel.
 
 ## Recipes
@@ -47,12 +48,22 @@ The technical tour: how a track is understood, how the next track and the transi
 | Scratch cut | Hip-hop | A beat is caught and baby-scratched for the rest of the bar, then cut to B |
 | Vocal swap | Beat-matched, keys fit, B has a sung phrase | A's vocal is cut (stereo centre above 180 Hz removed, bass kept) while B's vocal (centre only, 250 Hz–5 kHz) sings over A's beat for 8 bars; then the bass lines swap, B opens to full range and A fades |
 | Vocal carry | Smooth only: beat-matched, keys fit, A is singing, B has a quiet wordless intro | A's vocal alone sings over B's bass-less intro for 8 bars; then B's bass and full song come in under it as the voice fades over 8 more |
+| Vocal tease (`dj/VocalTease.kt`) | Tempos within 6% (Smooth 3%), keys fit, A has a sung line starting on the beat three bars before a phrase | The line loops alone twice (4 beats each), a third pass is halved to 2 beats, then A cuts and B comes in on the same instant, two beats before its kick |
 | Double start | Opening a set: tempos within 4%, keys fit | 16 bars of A's beat alone (a stretch nobody sings on); B's voice alone over it for 16; then B's own beat and bass land under its voice and A fades over 8 |
 | Loop & ramp | Cross-genre / tempo gaps up to ±45% | A's bar is looped while the deck speeds up (key-locked) to B's tempo over 4–8 bars, the loop halving 1 bar → ½ beat under a rising high-pass; B drops on the loop's downbeat |
 
 Cross-genre sets move between neighbouring families (house ↔ techno ↔ trance, hip-hop ↔ drum &
 bass at half/double time, hip-hop ↔ Latin, …), stay in a genre while it has good matches,
 and favour cut-style transitions over long blends when the genre changes.
+
+### What a vocal tease really plays
+
+- **The voice** is A's separated vocal when stem separation is on and ready in time. Otherwise it is the middle of the stereo picture, 250 Hz–5 kHz: an approximation, with some of the band left in. TVs have no word timings, so they never tease.
+- **The word** is named as shared only when the other song sings it on its pickup. Lyrics are timed by line; words inside a line are estimated, so only the first word of a line is used. With no shared word, Trickster may tease A's own line; Smooth doesn't.
+- **B** has been running silently in step with A for up to 6 seconds, so its entry is a fader opening. Two beats before the loop halves its place is checked: more than 60 ms out, or not playing, and the tease is given up. The loop lets go on the beat and B comes in on its kick.
+- **How often:** scored against the other moves, not forced; not again for 6 mixes, and never between two songs by the same artist.
+
+Only one move owns a stretch of a song: a mix out first, then the drop's build, then a one-beat cut, then a hook replay, then the small phrase fills. The log line `vocal tease:` lists every condition with its value.
 
 ## Effects (DSP)
 

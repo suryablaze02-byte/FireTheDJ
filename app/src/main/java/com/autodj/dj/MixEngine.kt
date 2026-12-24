@@ -212,6 +212,15 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     private var mode = MixMode.SMOOTH
     private var mainEntryBar = 0
     private var perf: Performance? = null
+    /** The last song had a one-beat cut, so the next goes without. */
+    private var hadCut = false
+
+    /** Playing one prepared moment (see [rehearse]) rather than a set. */
+    private var rehearsing = false
+
+    /** The vocal tease under way has been checked for a ready B (see [VocalTease.giveUp]). */
+    private var teaseChecked: Transition? = null
+
     /** Whether the next song gets a roll build into its drop; flips each song. */
     private var showpieceNext = false
 
@@ -290,7 +299,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         // Announce a word-play mix in the 8 seconds before its cut.
         val p = plan
         val posA = decks[main].positionSec
-        val cue = if (p != null && p.recipe == Recipe.WORD_PLAY && posA >= p.exitSec - WORD_CUE_SEC && posA < p.exitSec) {
+        val cue = if (p != null && p.recipe in NAMES_ITS_WORD && posA >= p.exitSec - WORD_CUE_SEC && posA < p.exitSec) {
             p.description.substringBefore(" · ")
         } else {
             null
@@ -319,7 +328,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             fx = active,
             incoming = incoming,
             uri = t.uri,
-            positionSec = pos,
+            positionSec = plan.heardSec(pos),
             beatSec = t.beatSec,
             downbeatSec = t.downbeatSec,
         )
@@ -363,6 +372,41 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             // During a call the set is ready but waits, paused, instead of playing over it.
             if (focus.request()) decks[0].player.play() else paused = true
         }
+        runLoop()
+        if (BuildConfig.FLAVOR_device == "phone") logWordPlayChances(tracks)
+    }
+
+    /**
+     * Plays one prepared moment on the real decks: [a] from [fromSec] with [performance]'s tricks, then
+     * [transition] into [b], which plays on as it is. No set is planned around it and it isn't counted as listening.
+     */
+    fun rehearse(a: TrackInfo, performance: Performance, fromSec: Double, b: TrackInfo? = null, transition: Transition? = null, label: String = "", mode: MixMode = MixMode.TRICKSTER) {
+        stop()
+        rehearsing = true
+        crate = label
+        this.mode = mode
+        setSize = if (b == null) 1 else 2
+        main = 0
+        masterBpm = a.bpm
+        perf = performance
+        lifted = true
+        val speed = transition?.aSpeedRamp?.takeIf { fromSec >= it.start }?.value(fromSec)?.toDouble() ?: 1.0
+        decks[0].load(a, fromSec, speed, if (transition == null) performancePlan(a, performance) else mergedPlan(a, performance, transition))
+        if (b != null && transition != null) {
+            remaining += b
+            next = b
+            plan = transition
+            baseSpeedB = transition.speedForB(a, b, 1.0)
+            leadSec = silentLead(transition.bPlan, transition.entrySec)
+            decks[1].load(b, transition.entrySec - leadSec, baseSpeedB, transition.bPlan, transition.bPitchSemis)
+            loaded = true
+        }
+        refreshQueue(a)
+        playWhenBothReady(decks[0], decks[1], transition)
+        runLoop()
+    }
+
+    private fun runLoop() {
         loop = scope.launch {
             var last = android.os.SystemClock.elapsedRealtime()
             while (isActive) {
@@ -373,7 +417,6 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                 delay(TICK_MS)
             }
         }
-        if (BuildConfig.FLAVOR_device == "phone") logWordPlayChances(tracks)
     }
 
     /**
@@ -446,6 +489,8 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         fullSong = false
         fullSongAsked = false
         keptPerf = null
+        hadCut = false
+        rehearsing = false
         history.clear()
         played.clear()
         remaining.clear()
@@ -505,6 +550,11 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             (DoubleStart.ALONE_BARS + half) * d.a.barSec - DOUBLE_STEM_RUN_UP_SEC + DOUBLE_OPEN_SEC,
         )
         refreshQueue(d.a)
+        playWhenBothReady(a, b, tr)
+    }
+
+    /** Starts A alone once both decks have their songs open. */
+    private fun playWhenBothReady(a: Deck, b: Deck, tr: Transition?) {
         doubleJob = scope.launch {
             // A stream can be slow or fail once and be reopened (see rescue): wait for both, so
             // neither song joins late.
@@ -529,7 +579,8 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         // A hook replay is a treat: never on two tracks in a row.
         // A roll build into a drop on every other song only: on every song it soon sounds like a habit.
         showpieceNext = !showpieceNext
-        val p = Performer.plan(t, entryBar, deck.speed, masterBpm, allowReplay = perf?.replay == null, mode = mode, lyrics = wordPlayLyrics(t), showpiece = showpieceNext)
+        val p = if (rehearsing) Performance(emptyList(), Lane(emptyList(), 1f), null, emptyList(), 1.0) else Performer.plan(t, entryBar, deck.speed, masterBpm, allowReplay = perf?.replay == null, mode = mode, lyrics = wordPlayLyrics(t), showpiece = showpieceNext, allowCut = !hadCut)
+        hadCut = p.tricks.any { it.label == "One-beat cut" }
         perf = p
         Log.i(TAG, "track \"${t.title}\" from bar $entryBar · tricks: ${p.tricks.joinToString { "${it.label} @${formatSec(it.startSec)}" }.ifEmpty { "none" }}")
         replayState = if (p.replay != null) ReplayState.PENDING else ReplayState.DONE
@@ -661,6 +712,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                             "B in ${formatSec(it.exitSec)} (B from ${formatSec(it.entrySec)}), done ${formatSec(it.endSec)}",
                     )
                     if (BuildConfig.FLAVOR_device == "phone") Log.i(TAG, "word play: ${TransitionPlanner.wordPlayNote}")
+                    if (BuildConfig.FLAVOR_device == "phone") Log.i(TAG, "vocal tease: ${TransitionPlanner.teaseGates.joinToString(" · ").ifEmpty { "not looked at" }}")
                     separateFor(ta, chosen, it)
                     perf?.let { p -> separateTricks(a, ta, p, min(it.startSec, it.exitSec)) }
                 }
@@ -681,6 +733,20 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                 if (posA >= ramp.start && !started) {
                     val s = ramp.value(posA).toDouble()
                     if (abs(s - a.speed) > 0.002 || (posA >= ramp.end && s != a.speed)) a.setSpeed(s)
+                }
+            }
+            if (p.recipe == Recipe.VOCAL_TEASE && !started && teaseChecked !== p && posA >= p.exitSec - (VocalTease.CUT - VocalTease.CHECK) * ta.beatSec) {
+                val untilIn = (p.exitSec - posA) / a.speed
+                val off = b.positionSec - (p.entrySec - untilIn * p.speedForB(ta, next, a.speed))
+                teaseChecked = p
+                if (!loaded || !b.player.isPlaying || abs(off) > MAX_TEASE_OFF_SEC) {
+                    val late = VocalTease.giveUp(p, ta, next)
+                    Log.w(TAG, "vocal tease given up: ${if (!loaded || !b.player.isPlaying) "\"${next.title}\" isn't ready" else "%+.0f ms out of step".format(off * 1000)}")
+                    teaseChecked = late
+                    plan = late
+                    a.plan = mergedPlan(ta, perf, late)
+                    if (loaded) b.plan = late.bPlan
+                    return publish()
                 }
             }
             if (loaded && !started && doubleJob == null &&
@@ -1188,7 +1254,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
 
     /** Saves the song that just stopped being the main one, for the listening stats. */
     private fun logHeard(t: TrackInfo?) {
-        val sec = (heardMs / 1000).toInt()
+        val sec = if (rehearsing) 0 else (heardMs / 1000).toInt()
         heardMs = 0
         if (t == null || sec < 1) return
         val play = Play(
@@ -1338,7 +1404,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             recipe = p?.let {
                 when (it.recipe) {
                     // Name the word, and the drum, rather than the move in general.
-                    Recipe.WORD_PLAY -> it.description.substringBefore(" · ")
+                    Recipe.WORD_PLAY, Recipe.VOCAL_TEASE -> it.description.substringBefore(" · ")
                     Recipe.DRUM_FILL_CUT -> it.description.substringBefore(" at ")
                     else -> it.recipe.label
                 }
@@ -1414,6 +1480,12 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     private fun frac(x: Double) = x - floor(x)
 
     private companion object {
+        /** Mixes shown by the word they turn on. */
+        val NAMES_ITS_WORD = setOf(Recipe.WORD_PLAY, Recipe.VOCAL_TEASE)
+
+        /** B further out of step than this just before a tease's loop halves: the tease is given up. */
+        const val MAX_TEASE_OFF_SEC = 0.06
+
         /** The moves stems play on the real parts: a bass kill and the vocal cut and isolate (and any bass swap). */
         val STEM_MOVES = setOf(FxType.BASS_KILL, FxType.VOCAL_CUT, FxType.VOCAL_ISOLATE)
 

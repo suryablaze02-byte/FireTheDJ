@@ -53,6 +53,8 @@ class Performance(
  *   Every other drop gets half a beat of silence before it lands.
  * - **Slip reverse:** some drops without a roll get the four beats before them played backwards
  *   instead, the song running on underneath so it lands on the drop (see [slipReverse]).
+ * - **One-beat cut:** a beat of silence before a big section that has a loud run-up (see [OneBeatCut]);
+ *   Smooth ducks it instead.
  * - **Hook replay:** after a sung hook's first pass, jump back and play it again.
  * - **Rewind:** otherwise, in hip-hop, bass, Latin and Indian music, the first drop is pulled
  *   up: a spinback at the end of its first 8 bars and straight back to the top of the drop.
@@ -243,6 +245,8 @@ object Performer {
         lyrics: TimedLyrics? = null,
         /** Trickster: whether this song gets a roll build into its drop (the set alternates). */
         showpiece: Boolean = true,
+        /** Whether this song may have a one-beat cut (never two songs running). */
+        allowCut: Boolean = false,
     ): Performance {
         val trickster = mode == MixMode.TRICKSTER
         val bar = t.barSec
@@ -268,10 +272,13 @@ object Performer {
         // Smooth mode: glide and tempo push, and one gentle swell into the song's main drop.
         // Nothing that interrupts the track: no rolls, gaps or bass kills.
         if (!trickster) {
-            smoothSwell(t, entryBar)?.let { (events1, trick) ->
+            val swell = smoothSwell(t, entryBar)
+            swell?.let { (events1, trick) ->
                 events += events1
                 tricks += trick
             }
+            // One flourish a song: a duck only where there was no swell.
+            if (allowCut && swell == null) OneBeatCut.plan(t, entryBar, mode)?.let { events += it.event; tricks += it.trick }
             return Performance(events, Lane(speedRamps, startSpeed.toFloat()), null, tricks, target)
         }
 
@@ -343,13 +350,17 @@ object Performer {
             tricks += Trick(listOfNotNull(into, how, "drop").joinToString(" · "), (build + setupEvent).minOf { it.start }, dSec + beat)
         }
 
+        val cut = if (allowCut) OneBeatCut.plan(t, entryBar, mode, taken = drops.flatMap { it - 2..it + 1 }) else null
+        cut?.let { events += it.event; tricks += it.trick }
+        val cutBars = cut?.let { listOf(it.bar - 1, it.bar) }.orEmpty()
+
         // Hook replay: needs room after it, and must not collide with a roll build. Jumping back
         // mid-lyric sounds like a skip, so only where the hook is a sung chorus.
         val h = t.hookBar
         val hookReplay = if (
             allowReplay && t.vocalIn(h, h + 8) >= 0.5 &&
             h >= entryBar && h + 8 + 24 <= t.outroStartBar &&
-            t.energyIn(h, h + 8) >= 0.8 && drops.none { it in h + 7..h + 10 }
+            t.energyIn(h, h + 8) >= 0.8 && drops.none { it in h + 7..h + 10 } && cutBars.none { it in h + 7..h + 10 }
         ) {
             val jump = t.barTime(h + 8)
             events += FxEvent(FxType.ECHO, jump - beat, jump, 0.7f, 0.7f, p1 = 0.5f, p2 = 0.45f)
@@ -363,7 +374,7 @@ object Performer {
         val indian = SfxDressing.regional(t)
         val rewindable = indian || t.genreFamily in REWIND_FAMILIES
         val rewindBar = if (hookReplay == null && allowReplay && rewindable) {
-            drops.firstOrNull { d -> d + 8 + 24 <= t.outroStartBar && t.energyIn(d, d + 8) >= 0.8 && drops.none { it in d + 7..d + 10 } }
+            drops.firstOrNull { d -> d + 8 + 24 <= t.outroStartBar && t.energyIn(d, d + 8) >= 0.8 && (drops + cutBars).none { it in d + 7..d + 10 } }
         } else {
             null
         }
@@ -391,7 +402,7 @@ object Performer {
         // 30 seconds, rotating through the style's tricks. Over singing only one that sits on top of
         // the voice (an effect, a drum, an echo) rather than one that takes over the track; and a
         // trick that bends the track gets a hit stacked on its downbeat every other time, so it lands.
-        val busy = drops.flatMap { it - 2..it + 1 } +
+        val busy = drops.flatMap { it - 2..it + 1 } + cutBars +
             (if (hookReplay != null) listOf(h, h + 8, h + 9) else emptyList()) +
             (rewindBar?.let { listOf(it + 8, it + 9) } ?: emptyList()) +
             (liftBar?.let { listOf(it, it + 1) } ?: emptyList())

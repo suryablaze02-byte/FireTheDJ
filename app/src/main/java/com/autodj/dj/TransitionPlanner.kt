@@ -70,6 +70,11 @@ object TransitionPlanner {
     var wordPlayNote = ""
         private set
 
+    /** What the last vocal tease was judged on, for the log. */
+    @Volatile
+    var teaseGates: List<Gate> = emptyList()
+        private set
+
     /** Max time-stretch for a beat-matched overlap before it starts to sound wrong. */
     const val MAX_STRETCH = 0.08
 
@@ -132,6 +137,15 @@ object TransitionPlanner {
                 else -> "the last mix was word play"
             }
         }
+        // A vocal tease competes with the moves below on its score; asked for by name, it plays wherever it can.
+        teaseGates = emptyList()
+        val tease = if (exitAt == null && !unsure && Moves.vocalTease && (forced == null || forced == Recipe.VOCAL_TEASE)) {
+            VocalTease.plan(a, aEntryBar, nowSec, b, lyrics(a), lyrics(b), mode, aPitchSemis, history, asked = forced != null, easeBars = EASE_BARS)
+                .also { teaseGates = it.gates }
+        } else {
+            null
+        }
+        if (forced == Recipe.VOCAL_TEASE) tease?.transition?.let { return it }
         // Ramp-ups stay short: the new song should arrive, not wait behind a long build.
         val rampBars = 4
         // An energy lift: B one or two steps up the wheel and no quieter. One step mixes as it
@@ -140,7 +154,7 @@ object TransitionPlanner {
         val lift = keyLift(a, aPitchSemis, b)
         val keysFit = keysFit(a, aPitchSemis, b)
         val ranked: List<Pair<Recipe, Double>> = if (forced != null) {
-            listOf(forced to 0.0)
+            listOf((if (forced == Recipe.VOCAL_TEASE) Recipe.HARD_CUT else forced) to 0.0)
         } else if (unsure && !blendOnly) {
             listOf(Recipe.HARD_CUT to 0.0)
         } else {
@@ -191,6 +205,7 @@ object TransitionPlanner {
         }
         // Variety: any style nearly as good as the best is fair game, so sets don't repeat one move.
         val top = options.maxOfOrNull { it.score }
+        if (tease?.transition != null && tease.score >= (top ?: Double.NEGATIVE_INFINITY) - VARIETY_MARGIN) return tease.transition
         val best = when {
             top == null -> null
             random == null -> options.maxBy { it.score }

@@ -86,6 +86,9 @@ enum class Recipe(
      */
     WEAVE("Weave", cut = false, smooth = false),
 
+    /** A line of A's voice loops, halves, and cuts to B's pickup two beats before its kick; planned by [VocalTease]. */
+    VOCAL_TEASE("Vocal tease", cut = true, preBars = 4, tailBars = 1),
+
     /** The set opener only: one song's beat under another's voice, then that song's own beat (see [DoubleStart]). */
     DOUBLE_START("Double start", cut = false),
 }
@@ -275,6 +278,8 @@ object DecisionEngine {
         base[Recipe.WEAVE] = if (mode == MixMode.TRICKSTER) 2.4 else Double.NEGATIVE_INFINITY
         // Word play needs a word both songs sing; the planner finds that itself, from their lyrics.
         base[Recipe.WORD_PLAY] = Double.NEGATIVE_INFINITY
+        // So is the vocal tease: the planner scores the line it finds against these.
+        base[Recipe.VOCAL_TEASE] = Double.NEGATIVE_INFINITY
         // The Double start opens a set; it is never a mix between two songs.
         base[Recipe.DOUBLE_START] = Double.NEGATIVE_INFINITY
         // The regional drums are for music with a regional flavour (Indian, Latin, Arabic) only.
@@ -409,8 +414,8 @@ internal class RecipeBuilder(
     }
 
     private fun recipeFor(recipe: Recipe, mixBars: Int, rampBars: Int, rampTo: Double, drum: FxType, short: Boolean): Built = when (recipe) {
-        // Word play is timed by the planner and the Double start by [DoubleStart]; here they are a clean cut.
-        Recipe.HARD_CUT, Recipe.WORD_PLAY, Recipe.DOUBLE_START -> hardCut()
+        // Word play is timed by the planner, the vocal tease by [VocalTease] and the Double start by [DoubleStart]; here they are a clean cut.
+        Recipe.HARD_CUT, Recipe.WORD_PLAY, Recipe.VOCAL_TEASE, Recipe.DOUBLE_START -> hardCut()
         Recipe.DROP_SWAP -> dropSwap()
         Recipe.BRAKE_STOP -> brakeStop()
         Recipe.DRUM_FILL_CUT -> drumFillCut(drum)

@@ -219,6 +219,18 @@ class FxPlan(
 
     fun uses(type: FxType) = events.any { it.type == type }
 
+    /**
+     * The moment of the song being heard at [t]: inside a loop of two beats or more that is the loop's
+     * own bars over and over, however far the deck has run on (for the lyrics on screen).
+     */
+    fun heardSec(t: Double): Double {
+        val e = active(FxType.LOOP_ROLL, t)?.takeIf { it.p1 >= 2f } ?: return t
+        // Loops that follow on from each other repeat the first one's audio.
+        var from = e.start
+        while (true) from = events.firstOrNull { it.type == FxType.LOOP_ROLL && it.start < from && it.end >= from - 1e-6 }?.start ?: break
+        return from + (t - e.start) % (e.p1 * beatSec)
+    }
+
     val hasSfx = events.any { it.type.isSfx }
 
     fun withEvents(extra: List<FxEvent>) = FxPlan(beatSec, downbeatSec, gain, bass, events + extra)
