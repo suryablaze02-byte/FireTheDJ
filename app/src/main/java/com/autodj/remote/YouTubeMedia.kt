@@ -138,6 +138,14 @@ class YouTubeAudioSource(private val videoId: String) : MediaDataSource() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) = size > KEEP_BLOCKS
     }
 
+    /**
+     * The read that failed, if one did. The extractor swallows the exception, never reads from
+     * here again and reports the end of the track, so whoever decodes must check this.
+     */
+    @Volatile
+    var failure: Exception? = null
+        private set
+
     override fun getSize() = total
 
     override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
@@ -166,13 +174,18 @@ class YouTubeAudioSource(private val videoId: String) : MediaDataSource() {
         val end = min(total, start + RANGE_BYTES) - 1
         val t0 = System.currentTimeMillis()
         return try {
-            get(start, end)
-        } catch (e: RefusedException) {
-            // The URL went stale mid-analysis: extract a fresh one, once.
-            YouTubeStreams.forgetUrl(stream.url)
-            stream = YouTubeStreams.resolve(videoId)
-            mediaUrl = stream.url
-            get(start, end)
+            try {
+                get(start, end)
+            } catch (e: RefusedException) {
+                // The URL went stale mid-analysis: extract a fresh one, once.
+                YouTubeStreams.forgetUrl(stream.url)
+                stream = YouTubeStreams.resolve(videoId)
+                mediaUrl = stream.url
+                get(start, end)
+            }
+        } catch (e: Exception) {
+            failure = e
+            throw e
         }.also {
             fetches++
             fetchMs += System.currentTimeMillis() - t0

@@ -6,12 +6,15 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.util.Log
 import com.autodj.remote.YouTubeAudioSource
 import com.autodj.remote.YouTubeLinks
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Semaphore
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Decodes any audio file Android can play into mono float PCM at roughly 11 kHz. */
@@ -34,10 +37,56 @@ object PcmDecoder {
     /** A file too long to analyse; its message says so plainly. */
     class TooLong(sec: Long) : IllegalStateException("Longer than ${MAX_SEC / 60} minutes (${sec / 60} min), too long to mix")
 
+    /** The sound ran out well before the song did, usually because a network read failed. */
+    class StoppedShort(reachedSec: Double, statedSec: Double, cause: Throwable?) : IOException(
+        "The audio stopped at ${reachedSec.toInt()} s" + (if (statedSec > 0) " of ${statedSec.toInt()} s" else "") +
+            (cause?.message?.let { " ($it)" } ?: ""),
+        cause,
+    )
+
+    /**
+     * Whether a decode that got to [reachedSec] is missing sound. MediaExtractor reports a failed
+     * read exactly like the end of the file, so the length is all there is to tell them apart.
+     * [statedSec] is the file's own length (0 or less if unknown), which may be a little out, so a
+     * few seconds missing is fine unless a read is known to have failed. [neededSec] is how far the
+     * decode had to get, when that isn't the end.
+     */
+    internal fun stoppedShort(
+        reachedSec: Double,
+        statedSec: Double,
+        neededSec: Double = Double.POSITIVE_INFINITY,
+        readFailed: Boolean = false,
+    ): Boolean {
+        val end = when {
+            statedSec > 0 -> statedSec - if (readFailed) 1.0 else max(5.0, statedSec * 0.05)
+            readFailed -> Double.POSITIVE_INFINITY
+            else -> return false
+        }
+        return reachedSec < min(neededSec - 1, end)
+    }
+
+    /**
+     * The length in [format] in seconds, or 0 if there is none to hold a decode to: an MP3 on the
+     * phone may only have a guess from its first frame's bitrate, far out for a variable-bitrate file.
+     */
+    private fun statedSec(format: MediaFormat, uri: Uri): Double {
+        val guessed = format.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_MPEG &&
+            uri.scheme != "https" && uri.scheme != "http"
+        return if (guessed || !format.containsKey(MediaFormat.KEY_DURATION)) 0.0 else format.getLong(MediaFormat.KEY_DURATION) / 1e6
+    }
+
+    /** Runs [decode] again from a fresh connection if it stopped short; a second time, it fails. */
+    private fun <T> retryingShort(decode: () -> T): T = try {
+        decode()
+    } catch (e: StoppedShort) {
+        Log.w("AutoDJ", "${e.message}: decoding again")
+        decode()
+    }
+
     fun decodeMono(context: Context, uri: Uri): Pcm {
         decodes.acquire()
         try {
-            return decode(context, uri)
+            return retryingShort { decode(context, uri) }
         } finally {
             decodes.release()
         }
@@ -138,7 +187,11 @@ object PcmDecoder {
             extractor.release()
             youTube?.close()
         }
-        return Pcm(out.toArray(), sampleRate.toDouble() / factor)
+        val rate = sampleRate.toDouble() / factor
+        val stated = statedSec(format, uri)
+        val failure = youTube?.failure
+        if (stoppedShort(out.size / rate, stated, readFailed = failure != null)) throw StoppedShort(out.size / rate, stated, failure)
+        return Pcm(out.toArray(), rate)
     }
 
     /** A stretch of a song in stereo at its own sample rate (mono files are doubled up). */
@@ -154,7 +207,7 @@ object PcmDecoder {
     fun decodeStereo(context: Context, uri: Uri, fromSec: Double, toSec: Double): Stereo {
         decodes.acquire()
         try {
-            return decodeWindow(context, uri, fromSec, toSec)
+            return retryingShort { decodeWindow(context, uri, fromSec, toSec) }
         } finally {
             decodes.release()
         }
@@ -190,6 +243,7 @@ object PcmDecoder {
         val left = FloatBuilder(capacity)
         val right = FloatBuilder(capacity)
         var firstSec = Double.NaN
+        var reachedSec = fromSec
         var scratch = FloatArray(0)
         val info = MediaCodec.BufferInfo()
         var inputDone = false
@@ -228,6 +282,7 @@ object PcmDecoder {
                         val t = bufSec + frame / sampleRate.toDouble()
                         if (t >= fromSec && t < toSec) {
                             if (firstSec.isNaN()) firstSec = t
+                            reachedSec = t
                             left.add(scratch[i])
                             right.add(if (channels > 1) scratch[i + 1] else scratch[i])
                         }
@@ -244,6 +299,9 @@ object PcmDecoder {
             extractor.release()
             youTube?.close()
         }
+        val stated = statedSec(format, uri)
+        val failure = youTube?.failure
+        if (stoppedShort(reachedSec, stated, toSec, readFailed = failure != null)) throw StoppedShort(reachedSec, stated, failure)
         if (left.size == 0) error("Nothing decoded between ${fromSec.toInt()} and ${toSec.toInt()} s")
         return Stereo(left.toArray(), right.toArray(), sampleRate, firstSec, channels)
     }

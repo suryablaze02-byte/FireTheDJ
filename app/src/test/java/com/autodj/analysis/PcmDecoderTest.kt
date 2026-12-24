@@ -3,6 +3,8 @@ package com.autodj.analysis
 import android.media.AudioFormat
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -43,5 +45,41 @@ class PcmDecoderTest {
         val (n, out) = PcmDecoder.readSamples(buf(4) { putShort(1); putShort(2) }, AudioFormat.ENCODING_PCM_16BIT, scratch)
         assertEquals(2, n)
         assertEquals(scratch, out)
+    }
+
+    @Test
+    fun aDecodeThatStopsWellBeforeTheEndIsShort() {
+        assertTrue(PcmDecoder.stoppedShort(100.0, 240.0))
+        assertTrue(PcmDecoder.stoppedShort(0.0, 240.0))
+        assertTrue(PcmDecoder.stoppedShort(220.0, 240.0))
+    }
+
+    @Test
+    fun aSlightlyWrongLengthIsFine() {
+        assertFalse(PcmDecoder.stoppedShort(240.0, 240.0))
+        assertFalse(PcmDecoder.stoppedShort(232.0, 240.0))
+        assertFalse(PcmDecoder.stoppedShort(250.0, 240.0))
+        assertFalse(PcmDecoder.stoppedShort(6.0, 10.0))
+    }
+
+    @Test
+    fun anUnknownLengthIsOnlyShortWhenAReadFailed() {
+        assertFalse(PcmDecoder.stoppedShort(100.0, 0.0))
+        assertTrue(PcmDecoder.stoppedShort(100.0, 0.0, readFailed = true))
+    }
+
+    @Test
+    fun aFailedReadLeavesNoSlack() {
+        assertTrue(PcmDecoder.stoppedShort(232.0, 240.0, readFailed = true))
+        assertFalse(PcmDecoder.stoppedShort(239.9, 240.0, readFailed = true))
+    }
+
+    @Test
+    fun aWindowOnlyHasToReachItsOwnEnd() {
+        assertFalse(PcmDecoder.stoppedShort(89.9, 240.0, neededSec = 90.0))
+        assertFalse(PcmDecoder.stoppedShort(89.9, 240.0, neededSec = 90.0, readFailed = true))
+        assertTrue(PcmDecoder.stoppedShort(75.0, 240.0, neededSec = 90.0))
+        // Past the end of the song, or near it with the length a little out.
+        assertFalse(PcmDecoder.stoppedShort(236.0, 240.0, neededSec = 260.0))
     }
 }
