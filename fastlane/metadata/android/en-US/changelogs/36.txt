@@ -1,0 +1,6 @@
+2.9.0
+- Vocal tease: a sung line loops, halves, then cuts to the next song.
+- One-beat cut: a beat of silence before a big section.
+- Sharper covers.
+- TV: Build me a set asks the same questions as the phone.
+- Songs are no longer cut short when a stream breaks.

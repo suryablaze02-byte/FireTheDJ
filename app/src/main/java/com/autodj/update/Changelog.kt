@@ -14,6 +14,27 @@ object Changelog {
 
     val versions = listOf(
         Version(
+            "2.9.0",
+            "Two new DJ moves, sharper covers, and the full Build me a set on the TV.",
+            listOf(
+                Section(
+                    "What's new",
+                    listOf(
+                        Change("Vocal tease", "A sung line loops on its own, gets halved, then cuts to the next song two beats before its kick. When both songs sing the same word, it can land on that word. On the phone; it needs songs with timed lyrics."),
+                        Change("One-beat cut", "One beat of silence before a big section, then the song slams back in. Smooth only dips the volume."),
+                        Change("Sharper covers", "Covers are fetched at 1200 pixels instead of 600. A song you already have gets its sharper cover when it comes up in a set."),
+                        Change("Build me a set on the TV", "The same three screens as the phone: pick several genres and languages, say how long the party is, and turn on Only bangers."),
+                    ),
+                ),
+                Section(
+                    "Fixes",
+                    listOf(
+                        Change("Songs no longer cut short", "When a stream broke partway, a song could be saved as shorter than it is. FireTheDJ now tries again instead."),
+                    ),
+                ),
+            ),
+        ),
+        Version(
             "2.8.0",
             "Two new lyric visualizers, an easier Build me a set, and lyrics that stay in time.",
             listOf(
