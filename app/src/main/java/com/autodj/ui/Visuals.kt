@@ -88,9 +88,9 @@ object Dj {
 }
 
 @Composable
-fun rememberArtwork(path: String?): ImageBitmap? {
-    val image by produceState<ImageBitmap?>(null, path) {
-        value = path?.let { withContext(Dispatchers.IO) { decode(it, 512) } }
+fun rememberArtwork(path: String?, px: Int = 512): ImageBitmap? {
+    val image by produceState<ImageBitmap?>(null, path, px) {
+        value = path?.let { withContext(Dispatchers.IO) { decode(it, px) } }
     }
     return image
 }
@@ -201,10 +201,10 @@ internal fun coverHue(path: String): Float? {
     return ((Math.toDegrees(atan2(sinSum[best].toDouble(), cosSum[best].toDouble())) + 360) % 360).toFloat()
 }
 
-/** Cover art, or a generated cover (stable per track) when there is none. */
+/** Cover art, or a generated cover (stable per track) when there is none. [px]: how large it is shown, where that's more than a list's. */
 @Composable
-fun Artwork(path: String?, seed: String, title: String, modifier: Modifier, shape: Shape) {
-    val image = rememberArtwork(path)
+fun Artwork(path: String?, seed: String, title: String, modifier: Modifier, shape: Shape, px: Int = 512) {
+    val image = rememberArtwork(path, px)
     val described = modifier.clip(shape).semantics { contentDescription = "Album artwork for $title" }
     if (image != null) {
         Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = described)

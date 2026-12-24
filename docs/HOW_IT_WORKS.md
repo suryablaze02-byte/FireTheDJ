@@ -9,7 +9,7 @@ The technical tour: how a track is understood, how the next track and the transi
 | Decode | `analysis/PcmDecoder.kt` | Any Android-playable file → mono PCM at ~11 kHz |
 | Analyse | `analysis/BeatAnalyzer.kt` | Spectral-flux onsets → tempo (autocorrelation + comb search to 0.01 BPM), beat phase from the kick band, downbeat, 8-bar phrases, per-bar energy, intro / breakdowns / outro, plus rhythm and timbre features (kick pattern, off-beat hats, bass share, brightness, onset density, dynamics) |
 | Genre | `analysis/GenreClassifier.kt`, `analysis/Genres.kt` | Fuzzy genre-family profiles over tempo + features, fused with the file's genre tag. Low confidence → *Unclassified*, which is never mixed |
-| Artwork | `analysis/ArtworkRepository.kt` | Embedded cover → iTunes Search API by artist + title (artist must match) → generated cover |
+| Artwork | `analysis/ArtworkRepository.kt` | Embedded cover → iTunes Search API by artist + title (artist must match) → the streaming service's picture → generated cover. Asked for at 1200 px. A cover saved smaller by an earlier version is replaced when its song comes up next, never the whole library at once |
 | Order | `dj/SetPlanner.kt` | Within one crate: greedy + 2-opt over tempo distance, sub-genre, feature distance and energy jumps |
 | Decide | `dj/MixRecipes.kt` (`DecisionEngine`) | Scores 9 transition recipes on genre, tempo match, B's intro, A's outro, and recent history (no repeats) |
 | Plan | `dj/TransitionPlanner.kt` | Phrase-aligned exit and entry; A plays to its outro, or is cut at a breakdown if it would run past 5 min; builds both decks' FX automation |

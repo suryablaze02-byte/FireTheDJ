@@ -41,6 +41,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -181,6 +183,15 @@ class DjViewModel(app: Application) : AndroidViewModel(app), TrackSink {
                 if (track.uri in _artwork.value) continue
                 val file = withContext(Dispatchers.IO) { artworkRepo.fetch(track, remoteLibrary.track(track.uri)?.artworkUrl) } ?: continue
                 _artwork.update { it + (track.uri to file.path) }
+            }
+        }
+        // Covers saved small by an earlier version: a full-size one as each song comes up, not the whole library at once.
+        viewModelScope.launch {
+            engine.state.map { listOfNotNull(it.next, it.set.firstOrNull { t -> t.uri == it.current?.uri }) }.distinctUntilChanged().collect { songs ->
+                for (t in songs) {
+                    val file = withContext(Dispatchers.IO) { runCatching { artworkRepo.enlarge(t, remoteLibrary.track(t.uri)?.artworkUrl) }.getOrNull() } ?: continue
+                    _artwork.update { it + (t.uri to file.path) }
+                }
             }
         }
         // Rescan saved folders so songs added to them since last time show up.

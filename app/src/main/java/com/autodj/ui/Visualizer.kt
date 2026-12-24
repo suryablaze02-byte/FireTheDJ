@@ -103,6 +103,8 @@ fun DjVisualizer(
         // The effect tags get their own row under the ring rather than covering it.
         val tagRow = if (showLabels) 28.dp else 0.dp
         val side = min(maxWidth.value, (maxHeight - tagRow).value).coerceAtLeast(0f).dp
+        // The cover is read as large as it is shown.
+        val artPx = with(androidx.compose.ui.platform.LocalDensity.current) { (side * Scene.ART_RATIO).roundToPx() }.coerceAtLeast(512)
         // Ring and tag row centred together, so a tall screen (full screen) keeps the ring in the middle.
         val top = ((maxHeight - side - tagRow) / 2).coerceAtLeast(0.dp)
         Box(Modifier.align(Alignment.TopCenter).padding(top = top).size(side), contentAlignment = Alignment.Center) {
@@ -119,7 +121,7 @@ fun DjVisualizer(
                     alpha = scene.artAlpha
                 },
             ) {
-                if (glass) GlassRecord(artworkPath, seed, title) else Artwork(artworkPath, seed, title, Modifier.fillMaxSize(), CircleShape)
+                if (glass) GlassRecord(artworkPath, seed, title, artPx) else Artwork(artworkPath, seed, title, Modifier.fillMaxSize(), CircleShape, artPx)
             }
         }
         if (showLabels && labels.isNotEmpty()) {
@@ -143,9 +145,9 @@ private const val RECORD_DEG_PER_S = 60f
  * shows it turning, and the cover art filling all but a rim of groove.
  */
 @Composable
-internal fun GlassRecord(artworkPath: String?, seed: String, title: String) {
+internal fun GlassRecord(artworkPath: String?, seed: String, title: String, px: Int = 512) {
     GlassPlatter(Modifier.fillMaxSize()) {
-        Artwork(artworkPath, seed, title, Modifier.align(Alignment.Center).fillMaxSize(0.86f).border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape), CircleShape)
+        Artwork(artworkPath, seed, title, Modifier.align(Alignment.Center).fillMaxSize(0.86f).border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape), CircleShape, px)
         Box(Modifier.align(Alignment.Center).fillMaxSize(0.06f).background(Color(0xFF0F0A0E), CircleShape).border(1.dp, Color.White.copy(alpha = 0.4f), CircleShape))
     }
 }
