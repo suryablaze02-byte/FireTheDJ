@@ -1,0 +1,5 @@
+2.10.0
+- Word play, rebuilt: a line sings twice, its first half loops, and the next song finishes it.
+- Word play matches the next song's tempo and stays in key.
+- Word play now works on the TV.
+- FireTheDJ is also out for Windows, on GitHub.

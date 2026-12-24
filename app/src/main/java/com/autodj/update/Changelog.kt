@@ -14,6 +14,22 @@ object Changelog {
 
     val versions = listOf(
         Version(
+            "2.10.0",
+            "FireTheDJ comes to Windows, and Word play works the way a DJ does it.",
+            listOf(
+                Section(
+                    "What's new",
+                    listOf(
+                        Change("FireTheDJ for Windows", "The full app for your PC: your own music folders, YouTube Music, Build me a set, the visualizers and Settings, in light or dark."),
+                        Change("Full stems on Windows", "On a PC with a strong enough graphics card, mixes use the full Demucs model to split songs into vocals, drums, bass and the rest. Without one, mixes use EQ instead, and the app says why."),
+                        Change("Word play, rebuilt", "The playing song sings a line twice, then loops its first half four times, and the next song finishes the line right on its cue. It looks for whole phrases both songs sing, not just single words."),
+                        Change("Word play in time and in key", "The playing song speeds up or slows down to the next song's tempo before the line, and stays in its own key."),
+                        Change("Word play on the TV", "The TV now uses its timed lyrics for mixing too, not only for the visualizers."),
+                    ),
+                ),
+            ),
+        ),
+        Version(
             "2.9.0",
             "Two new DJ moves, sharper covers, and the full Build me a set on the TV.",
             listOf(

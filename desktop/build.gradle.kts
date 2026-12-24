@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
     kotlin("jvm") version "2.0.20"
@@ -199,8 +200,34 @@ compose.desktop {
             packageVersion = appVersion
             appResourcesRootDir = layout.dir(stemFiles.map { it.destinationDir })
             modules("java.management", "java.naming", "jdk.management", "jdk.unsupported", "jdk.crypto.ec", "jdk.charsets")
+            targetFormats(TargetFormat.Exe)
+            description = "FireTheDJ"
+            vendor = "FireTheDJ"
+            licenseFile = rootDir.resolve("../LICENSE")
+            windows {
+                iconFile = rootDir.resolve("icon.ico")
+                // Installs for this user only, so it never asks for an administrator.
+                perUserInstall = true
+                menu = true
+                shortcut = true
+                // Never change this: Windows knows by it that a newer version replaces the older one.
+                upgradeUuid = "ddcbe95a-70ce-4815-9233-7fb9c238a7bf"
+            }
         }
     }
+}
+
+/** Both downloads, named as on the release page (the app's updater looks for the .exe): ./gradlew -p desktop release */
+val portableZip by tasks.registering(Zip::class) {
+    from(tasks.named("createDistributable"))
+    archiveFileName = "FireTheDJ-Windows-v$appVersion-portable.zip"
+    destinationDirectory = layout.buildDirectory.dir("release")
+}
+tasks.register<Copy>("release") {
+    dependsOn(portableZip)
+    from(tasks.named("packageExe")) { include("*.exe") }
+    into(layout.buildDirectory.dir("release"))
+    rename { "FireTheDJ-Windows-v$appVersion.exe" }
 }
 
 /** A set played for real from a folder, without a window or a sound, and recorded: ./gradlew -p desktop listen --args="<folder> <songs> <seconds> <out.wav>" */

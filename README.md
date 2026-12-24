@@ -153,6 +153,7 @@ If nothing happens, open the link in Chrome rather than the GitHub app, and tap 
 | App | For |
 |---|---|
 | **FireTheDJ** | Android phones and tablets |
+| **FireTheDJ for Windows** | Windows 10 and 11 (64-bit): the phone app on a big screen, with the full stem separation model on PCs with a strong enough graphics card |
 | **FireTheDJ TV** | Android TV and Google TV: shows up in the TV's app drawer, runs from the remote, and plays the visualizers full screen, rotating through all five while the mix plays. Add music from the TV's storage or a USB drive, or YT Music playlists. To install, copy the APK to the TV (USB drive, or an app like *Send Files to TV*) and open it with a file manager. |
 
 | Needs | |
@@ -175,6 +176,13 @@ If nothing happens, open the link in Chrome rather than the GitHub app, and tap 
 1. On your phone, open the [latest release](https://github.com/suryablaze02-byte/FireTheDJ/releases/latest) and tap **FireTheDJ-vX.Y.Z.apk** under *Assets*.
 2. Open the downloaded file. If Android asks, allow installing from this source.
 3. Tap **Install**. If Play Protect doesn't recognise the app, tap **More details › Install anyway**.
+
+#### 💻 Windows
+
+1. Download **FireTheDJ-Windows-vX.Y.Z.exe** from the [latest release](https://github.com/suryablaze02-byte/FireTheDJ/releases/latest) and open it.
+2. If Windows says it protected your PC, click **More info › Run anyway**: the installer isn't signed with a paid certificate.
+
+No installing? Unzip **FireTheDJ-Windows-vX.Y.Z-portable.zip** anywhere and open **FireTheDJ.exe** inside.
 
 #### 📺 Android TV and Google TV
 
