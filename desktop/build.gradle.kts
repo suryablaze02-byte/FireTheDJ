@@ -40,7 +40,7 @@ val edits = mapOf(
     "ui/LibraryScreen.kt" to listOf("{ fromPhone = true }" to "{ onAddFolder(null) }", "this phone" to "this PC", "This phone" to "This PC"),
     "ui/LibraryIcons.kt" to listOf("This phone" to "This PC"),
     "ui/StatsScreen.kt" to listOf("on this phone" to "on this PC"),
-    "ui/SettingsScreen.kt" to listOf("Following your phone" to "Following Windows", "\"This phone\"" to "\"This PC\""),
+    "ui/SettingsScreen.kt" to listOf("Following your phone" to "Following Windows", "listOf(\"Phone\"," to "listOf(\"Windows\",", "Keeps going with the screen off" to "Carries on while a set plays", "\"This phone\"" to "\"This PC\""),
 )
 
 val sharedSources by tasks.registering(Sync::class) {

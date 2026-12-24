@@ -17,6 +17,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,9 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.autodj.ui.Appearance
 import com.autodj.ui.DjViewModel
 import com.autodj.ui.GlassTheme
@@ -45,12 +49,15 @@ fun main() {
             title = "FireTheDJ",
             icon = rememberVectorPainter(AppMark.icon),
             onKeyEvent = {
-                if (it.type != KeyEventType.KeyDown) false
+                // Letters count only as typed text nobody took, so writing in a search box never skips a song.
+                if (it.type == KeyEventType.Unknown && vm.engine.state.value.running) when (it.utf16CodePoint.toChar()) {
+                    ' ' -> { vm.togglePause(); true }
+                    'n', 'N' -> { vm.skip(); true }
+                    else -> false
+                } else if (it.type != KeyEventType.KeyDown) false
                 else when (it.key) {
                     Key.Escape -> BackStack.back() || window.placement == WindowPlacement.Fullscreen && run { toggleFull(); true }
                     Key.F11 -> { toggleFull(); true }
-                    Key.Spacebar -> { if (vm.engine.state.value.running) vm.togglePause(); true }
-                    Key.N -> { if (vm.engine.state.value.running) vm.skip(); true }
                     else -> false
                 }
             },
@@ -60,6 +67,11 @@ fun main() {
     }
 }
 
+/** Keeps what a page has loaded (searches, playlists) for as long as the app runs. */
+private object Models : ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
+}
+
 /** Everything inside the window's frame. */
 @Composable
 internal fun AppContent(vm: DjViewModel, windowHandle: () -> Long) {
@@ -67,7 +79,7 @@ internal fun AppContent(vm: DjViewModel, windowHandle: () -> Long) {
     MaterialTheme(if (light) lightColorScheme() else darkColorScheme()) {
         GlassTheme(dark = !light) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalConfiguration provides Configuration(maxWidth.value.toInt(), maxHeight.value.toInt())) {
+                CompositionLocalProvider(LocalConfiguration provides Configuration(maxWidth.value.toInt(), maxHeight.value.toInt()), LocalViewModelStoreOwner provides Models) {
                     DesktopScreen(vm, windowHandle)
                 }
             }
