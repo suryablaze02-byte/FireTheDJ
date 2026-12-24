@@ -60,6 +60,7 @@ import com.autodj.dj.stems.StemModel
 import com.autodj.dj.stems.Stems
 import com.autodj.model.TrackInfo
 import com.autodj.stems.Gpu
+import com.autodj.ui.BuildSetCard
 import com.autodj.ui.ALL
 import com.autodj.ui.ALL_SOURCES
 import com.autodj.ui.CoverFan
@@ -109,7 +110,10 @@ fun MixPage(
 
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         val tracks = tracksOf(crate).let { if (bangers) SetShape.bangersOf(it) else it }
-        SetPanel(if (tracks.isEmpty()) null else crateLabel(crate), tracks, artwork, mode, onMode, bangers, onBangers, onSettings) { onStart(crate, source) }
+        Column(Modifier.width(372.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            SetPanel(if (tracks.isEmpty()) null else crateLabel(crate), tracks, artwork, mode, onMode, bangers, onBangers, onSettings, Modifier.weight(1f)) { onStart(crate, source) }
+            BuildSetCard(building, onBuildSet)
+        }
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Title("Crates", Modifier.weight(1f))
@@ -117,7 +121,6 @@ fun MixPage(
                     if (several) onCrate(picked.first())
                     onSeveral(!several)
                 }
-                Pill(if (building) "Building your set…" else "Build me a set", onClick = onBuildSet)
                 var open by remember { mutableStateOf(false) }
                 Box {
                     Pill(
@@ -171,9 +174,9 @@ private fun NoMusic(onAddMusic: () -> Unit) {
 @Composable
 private fun SetPanel(
     name: String?, tracks: List<TrackInfo>, artwork: Map<String, String>, mode: MixMode, onMode: (MixMode) -> Unit,
-    bangers: Boolean, onBangers: (Boolean) -> Unit, onSettings: () -> Unit, onStart: () -> Unit,
+    bangers: Boolean, onBangers: (Boolean) -> Unit, onSettings: () -> Unit, modifier: Modifier, onStart: () -> Unit,
 ) {
-    Column(Modifier.width(372.dp).fillMaxHeight().panel(RoundedCornerShape(26.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(modifier.fillMaxWidth().panel(RoundedCornerShape(26.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row {
                 Column(Modifier.weight(1f)) {
