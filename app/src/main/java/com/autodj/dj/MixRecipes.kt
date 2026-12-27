@@ -786,12 +786,12 @@ internal class RecipeBuilder(
 
     /**
      * Trickster's vocal swap: B comes in clean (no vocal-only filtering) with just its bass held
-     * back for 2 bars while A's vocal drops out, then the beats swap and A is gone 2 bars later.
-     * A long overlap of two half-songs sounds muffled; this keeps it to a few seconds.
+     * back for [SHORT_SWAP_BARS] while A's vocal drops out, long enough to notice the new singer on the
+     * old beat; then the beats swap and A is gone 2 bars later. Longer than that sounds muffled.
      */
     private fun shortVocalSwap(): Built {
         val e = exitSec
-        val swap = e + 2 * bar
+        val swap = e + SHORT_SWAP_BARS * bar
         val end = swap + 2 * bar
         val (aGain, bGain) = crossfade(e, end)
         val aOut = aPlan(
@@ -965,29 +965,32 @@ internal class RecipeBuilder(
         )
     }
 
-    private companion object {
-        const val CUT_SEC = 0.012
+    companion object {
+        private const val CUT_SEC = 0.012
+
+        /** Bars B sings over A's beat in Trickster's vocal swap. */
+        const val SHORT_SWAP_BARS = 4
 
         /** A weave cuts B out on the last bar of every this many. */
-        const val WEAVE_EVERY = 4
+        private const val WEAVE_EVERY = 4
 
         /** In a blend, the mids of the song not in front sit this far down (1 = −18 dB): about −11 dB. */
-        const val BLEND_MID_CUT = 0.6f
+        private const val BLEND_MID_CUT = 0.6f
 
         /** And the outgoing song's highs ease down to this by the end (about −14 dB). */
-        const val BLEND_TREBLE_CUT = 0.8f
+        private const val BLEND_TREBLE_CUT = 0.8f
 
         /** How long a reverb wash rings on, in seconds. */
-        const val WASH_SEC = 6.0f
+        private const val WASH_SEC = 6.0f
 
         /**
          * B's voice alone over A's instrumental: a voice on its own carries over a band, and no mix
          * may have both decks near full (above 0.75).
          */
-        const val MASHUP_VOICE = 0.72f
+        private const val MASHUP_VOICE = 0.72f
 
         /** The gap before a cut holds until A has faded out, so no blip of A plays as B comes in. */
-        const val GAP_HOLD_SEC = 2 * CUT_SEC
+        private const val GAP_HOLD_SEC = 2 * CUT_SEC
     }
 
     /** Grab a beat of A, scratch it back and forth for the rest of the bar, then cut to B. */

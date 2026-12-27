@@ -536,6 +536,7 @@ object TransitionPlanner {
         // A weave's moment is B landing, at its end.
         val swapBars = when {
             c.recipe == Recipe.WEAVE -> c.mixBars
+            c.recipe == Recipe.VOCAL_SWAP -> RecipeBuilder.SHORT_SWAP_BARS
             !c.recipe.cut && c.recipe != Recipe.BASS_DROP -> c.mixBars / 2
             else -> 0
         }

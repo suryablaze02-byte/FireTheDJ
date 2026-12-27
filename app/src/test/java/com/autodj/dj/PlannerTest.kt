@@ -805,10 +805,18 @@ class PlannerTest {
     fun tricksterVocalSwapIsShortAndClean() {
         val a = track("a", 124.0, Genres.HOUSE, keyConfidence = 0.8f, vocalBars = 40 until 56)
         val b = track("b", 124.0, Genres.HOUSE, keyConfidence = 0.8f, vocalBars = 16 until 48)
-        val t = runCatching { TransitionPlanner.plan(a, 0, 10.0, b, forced = Recipe.VOCAL_SWAP, mode = MixMode.TRICKSTER) }.getOrNull() ?: return
-        if (t.recipe != Recipe.VOCAL_SWAP) return
+        val t = TransitionPlanner.plan(a, 0, 10.0, b, forced = Recipe.VOCAL_SWAP, mode = MixMode.TRICKSTER)
+        assertEquals(Recipe.VOCAL_SWAP, t.recipe)
         assertTrue(t.bPlan.events.none { it.type == FxType.VOCAL_ISOLATE })
-        assertTrue(t.handoverSec - t.exitSec <= 4 * a.barSec + 1e-6)
+        // B sings over A's beat for 4 bars, then the basslines swap and A is gone 2 bars later.
+        assertEquals(6 * a.barSec, t.handoverSec - t.exitSec, 1e-6)
+        val swap = t.exitSec + 4 * a.barSec
+        assertEquals(1f, t.aPlan.bass.at(swap - a.beatSec), 1e-3f)
+        assertEquals(0f, t.bPlan.bass.at(t.entrySec + 4 * a.barSec - a.beatSec), 1e-3f)
+        assertEquals(0f, t.aPlan.bass.at(swap + a.beatSec), 1e-3f)
+        assertEquals(1f, t.bPlan.bass.at(t.entrySec + 4 * a.barSec + a.beatSec), 1e-3f)
+        // Trickster's hit lands on that swap.
+        assertTrue(t.bPlan.events.filter { it.type.isSfx }.let { hits -> hits.isNotEmpty() && hits.all { kotlin.math.abs(it.start - (t.entrySec + 4 * a.barSec)) < 1e-6 } })
     }
 
     @Test
