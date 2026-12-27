@@ -14,6 +14,14 @@ object Changelog {
 
     val versions = listOf(
         Version(
+            "2.11.0",
+            "A new mix for songs at double or half the tempo, and a longer vocal swap in Trickster.",
+            listOf(
+                Section("New", listOf(Change("Double-Time and Half-Time Mix", "Two songs at twice or half each other's tempo (87 → 174 BPM) play together on one beat, each at its own speed, then the basslines swap. The DJ picks it when the tempos and keys fit, so it is a rare one."))),
+                Section("Changed", listOf(Change("Longer vocal swap", "In Trickster, the new singer now has 4 bars over the old beat before the beats swap, instead of 2. The sound effect that goes with it lands on the swap."))),
+            ),
+        ),
+        Version(
             "2.10.1",
             "Fixes for FireTheDJ on Windows. The phone and TV apps work as before.",
             listOf(

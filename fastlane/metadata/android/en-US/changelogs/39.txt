@@ -1,0 +1,3 @@
+2.11.0
+- New Double-Time and Half-Time Mix: songs at twice or half each other's tempo play together on one beat.
+- Trickster's vocal swap is longer, so you hear the new singer over the old beat.
