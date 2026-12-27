@@ -221,9 +221,6 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
     /** The last song had a one-beat cut, so the next goes without. */
     private var hadCut = false
 
-    /** Playing one prepared moment (see [rehearse]) rather than a set. */
-    private var rehearsing = false
-
     /** The vocal tease under way has been checked for a ready B (see [VocalTease.giveUp]). */
     private var teaseChecked: Transition? = null
 
@@ -387,36 +384,6 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         readLyrics(tracks)
     }
 
-    /**
-     * Plays one prepared moment on the real decks: [a] from [fromSec] with [performance]'s tricks, then
-     * [transition] into [b], which plays on as it is. No set is planned around it and it isn't counted as listening.
-     */
-    fun rehearse(a: TrackInfo, performance: Performance, fromSec: Double, b: TrackInfo? = null, transition: Transition? = null, label: String = "", mode: MixMode = MixMode.TRICKSTER) {
-        stop()
-        rehearsing = true
-        crate = label
-        this.mode = mode
-        setSize = if (b == null) 1 else 2
-        main = 0
-        masterBpm = a.bpm
-        perf = performance
-        lifted = true
-        val speed = transition?.aSpeedRamp?.takeIf { fromSec >= it.start }?.value(fromSec)?.toDouble() ?: 1.0
-        decks[0].load(a, fromSec, speed, if (transition == null) performancePlan(a, performance) else mergedPlan(a, performance, transition))
-        if (b != null && transition != null) {
-            remaining += b
-            next = b
-            plan = transition
-            baseSpeedB = transition.speedForB(a, b, 1.0)
-            leadSec = silentLead(transition.bPlan, transition.entrySec)
-            decks[1].load(b, transition.entrySec - leadSec, baseSpeedB, transition.bPlan, transition.bPitchSemis)
-            loaded = true
-        }
-        refreshQueue(a)
-        playWhenBothReady(decks[0], decks[1], transition)
-        runLoop()
-    }
-
     private fun runLoop() {
         loop = scope.launch {
             var last = android.os.SystemClock.elapsedRealtime()
@@ -508,7 +475,6 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         fullSongAsked = false
         keptPerf = null
         hadCut = false
-        rehearsing = false
         history.clear()
         played.clear()
         remaining.clear()
@@ -597,7 +563,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         // A hook replay is a treat: never on two tracks in a row.
         // A roll build into a drop on every other song only: on every song it soon sounds like a habit.
         showpieceNext = !showpieceNext
-        val p = if (rehearsing) Performance(emptyList(), Lane(emptyList(), 1f), null, emptyList(), 1.0) else Performer.plan(t, entryBar, deck.speed, masterBpm, allowReplay = perf?.replay == null, mode = mode, lyrics = wordPlayLyrics(t), showpiece = showpieceNext, allowCut = !hadCut)
+        val p = Performer.plan(t, entryBar, deck.speed, masterBpm, allowReplay = perf?.replay == null, mode = mode, lyrics = wordPlayLyrics(t), showpiece = showpieceNext, allowCut = !hadCut)
         hadCut = p.tricks.any { it.label == "One-beat cut" }
         perf = p
         Log.i(TAG, "track \"${t.title}\" from bar $entryBar · tricks: ${p.tricks.joinToString { "${it.label} @${formatSec(it.startSec)}" }.ifEmpty { "none" }}")
@@ -1272,7 +1238,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
 
     /** Saves the song that just stopped being the main one, for the listening stats. */
     private fun logHeard(t: TrackInfo?) {
-        val sec = if (rehearsing) 0 else (heardMs / 1000).toInt()
+        val sec = (heardMs / 1000).toInt()
         heardMs = 0
         if (t == null || sec < 1) return
         val play = Play(
