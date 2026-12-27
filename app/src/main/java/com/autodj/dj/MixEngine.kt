@@ -138,6 +138,8 @@ data class EngineState(
     val skipping: Int = 0,
     /** Whether a skip tap would still do something (a next song, the mix not yet begun, not already at the next bar). */
     val canSkip: Boolean = false,
+    /** The two tempos of a double-time or half-time mix ("87 → 174 BPM · ×2"), else null. */
+    val octaveTempo: String? = null,
     /** The listener asked to hear this song to its end. */
     val fullSong: Boolean = false,
     /** Whether Play full song can still change this song's mix (there's a next song and it hasn't begun). */
@@ -223,6 +225,16 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
 
     /** The vocal tease under way has been checked for a ready B (see [VocalTease.giveUp]). */
     private var teaseChecked: Transition? = null
+
+    /** The double-time or half-time mix under way has been checked for a ready B. */
+    private var octaveChecked: Transition? = null
+
+    /** The playing song's double-time or half-time mix was called off: it gets another kind. */
+    private var octaveRefused = false
+
+    /** Calling one off after it was heard: when (in A's time) B is gone. */
+    private var backOutAt: Double? = null
+    private val drift = OctaveMix.Drift()
 
     /** Whether the next song gets a roll build into its drop; flips each song. */
     private var showpieceNext = false
@@ -475,6 +487,8 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         fullSongAsked = false
         keptPerf = null
         hadCut = false
+        octaveRefused = false
+        backOutAt = null
         history.clear()
         played.clear()
         remaining.clear()
@@ -569,6 +583,8 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         Log.i(TAG, "track \"${t.title}\" from bar $entryBar · tricks: ${p.tricks.joinToString { "${it.label} @${formatSec(it.startSec)}" }.ifEmpty { "none" }}")
         replayState = if (p.replay != null) ReplayState.PENDING else ReplayState.DONE
         lifted = p.keyLiftSec == null
+        octaveRefused = false
+        backOutAt = null
         skipAsked = 0
         skipDone = 0
         fullSong = false
@@ -685,6 +701,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             val chosen = next!!
             plan = TransitionPlanner.plan(
                 ta, mainEntryBar, posA, chosen, history, aPitchSemis = a.pitchSemis + if (lifted) 0 else 1, mode = mode, random = Random.Default, lyrics = wordPlayLyrics, styleFamily = styleFamily,
+                lift = energyWanted(ta), octave = !octaveRefused,
             )
                 .also {
                     a.plan = mergedPlan(ta, perf, it)
@@ -697,6 +714,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                     )
                     Log.i(TAG, "word play: ${TransitionPlanner.wordPlayNote}")
                     if (BuildConfig.FLAVOR_device == "phone") Log.i(TAG, "vocal tease: ${TransitionPlanner.teaseGates.joinToString(" · ").ifEmpty { "not looked at" }}")
+                    if (TransitionPlanner.octaveGates.firstOrNull()?.ok == true) Log.i(TAG, "double/half time: ${TransitionPlanner.octaveGates.joinToString(" · ")}")
                     separateFor(ta, chosen, it)
                     perf?.let { p -> separateTricks(a, ta, p, min(it.startSec, it.exitSec)) }
                 }
@@ -733,12 +751,43 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
                     return publish()
                 }
             }
+            if (p.recipe in OctaveMix.RECIPES && !started && octaveChecked !== p && posA >= OctaveMix.checkSec(p, ta)) {
+                octaveChecked = p
+                val speedB = p.speedForB(ta, next, a.speed)
+                val off = (b.positionSec - (p.entrySec - (p.exitSec - posA) / a.speed * speedB)) / speedB
+                val why = when {
+                    !loaded || !b.player.isPlaying -> "\"${next.title}\" isn't ready"
+                    posA > p.exitSec -> "the phrase was missed"
+                    abs(off) > OctaveMix.MAX_OFF_SEC -> "%+.0f ms out of step".format(off * 1000)
+                    else -> null
+                }
+                if (why != null) {
+                    callOffOctave(a, b, ta, why)
+                    return publish()
+                }
+                drift.reset()
+            }
             if (loaded && !started && doubleJob == null &&
                 cueIn(a, b, posA, p.exitSec, p.entrySec, p.speedForB(ta, next, a.speed), aEnded)
             ) started = true
             if (started) {
                 if (p.recipe == Recipe.DOUBLE_START) keepDoubleInStep(a, b, p, posA)
+                val leaving = backOutAt
+                if (leaving != null) {
+                    if (posA >= leaving || aEnded) callOffOctave(a, b, ta, "B is out")
+                    if (++ticks % PUBLISH_EVERY == 0) publish()
+                    return
+                }
                 if (p.beatmatched) lockPhase(a, b, p.tempoMultiple)
+                if (p.recipe in OctaveMix.RECIPES && b.player.isPlaying && drift.lost(SystemClock.uptimeMillis(), phaseErrSec)) {
+                    OctaveMix.backOut(p, ta, next, posA, b.positionSec)?.let {
+                        Log.w(TAG, "${p.recipe.label}: beats %+.0f ms apart, taking \"${next.title}\" back out".format(phaseErrSec * 1000))
+                        a.plan = it.aPlan
+                        b.plan = it.bPlan
+                        backOutAt = it.endSec
+                        return publish()
+                    }
+                }
                 if (posA >= p.endSec || aEnded) {
                     finishTransition(p)
                     return publish()
@@ -757,6 +806,28 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             followPerformanceSpeed(a, posA)
         }
         if (++ticks % PUBLISH_EVERY == 0) publish()
+    }
+
+    /** How much more energy the set wants next than [t] has, -1..1; 0 for a set with no arc. */
+    private fun energyWanted(t: TrackInfo): Double {
+        val ranks = shape ?: return 0.0
+        val progress = (played.size + 1).toDouble() / maxOf(1, setSize - 1)
+        return SetShape.target(progress, java.time.LocalTime.now().hour, energy) - ranks.energyOf(t)
+    }
+
+    /** No double-time or half-time mix after all: A plays on as it was, and the next tick plans another way to the same song. */
+    private fun callOffOctave(a: Deck, b: Deck, ta: TrackInfo, why: String) {
+        Log.w(TAG, "${plan?.recipe?.label} called off: $why")
+        b.unload()
+        perf?.let { a.plan = performancePlan(ta, it) }
+        plan = null
+        loaded = false
+        started = false
+        octaveRefused = true
+        backOutAt = null
+        phaseErrSec = 0.0
+        lastLoggedBeat = -1
+        refreshQueue(ta)
     }
 
     /**
@@ -1008,6 +1079,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         next = null
         loaded = false
         started = false
+        backOutAt = null
         replayState = ReplayState.DONE
         lastLoggedBeat = -1
         refreshQueue(ta)
@@ -1208,13 +1280,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         if (!a.player.isPlaying || !b.player.isPlaying) return
         val ta = a.track ?: return
         val tb = b.track ?: return
-        val unitA = max(1.0, 1 / multiple)
-        val unitB = max(1.0, multiple)
-        val phaseA = frac((a.positionSec - ta.downbeatSec) / ta.beatSec / unitA)
-        val phaseB = frac((b.positionSec - tb.downbeatSec) / tb.beatSec / unitB)
-        var diff = phaseB - phaseA
-        if (diff >= 0.5) diff -= 1 else if (diff < -0.5) diff += 1
-        val errSec = diff * unitA * ta.beatSec / a.speed
+        val errSec = phaseOff(ta, a.positionSec, tb, b.positionSec, multiple) / a.speed
         phaseErrSec = errSec
         val faint = b.plan.gain.at(b.positionSec) < 0.15f
         b.setSpeed(baseSpeedB * if (faint) lock.step(now, errSec, LOCKED_SEC, 0.1) else lock.step(now, errSec, HEARD_OFF_SEC, 0.03))
@@ -1414,6 +1480,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
             secondsToTrick = upcoming?.let { (it.startSec - posA) / a.speed },
             nextPitchSemis = p?.bPitchSemis ?: 0,
             tempoChange = if (p != null && next != null) tempoChange(p, ta, a.speed, next) else null,
+            octaveTempo = if (p != null && next != null && p.recipe in OctaveMix.RECIPES) OctaveMix.tempoText(ta, next, p.recipe) else null,
             skipping = skipAsked,
             canSkip = next != null && !started && (p == null || posA < p.startSec) && skipAsked < 2,
             fullSong = fullSong,
@@ -1434,6 +1501,7 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
 
     /** The two tempos as heard ("128 → 113 BPM"): B plays at its own, and A eases or ramps to it. */
     private fun tempoChange(p: Transition, a: TrackInfo, aSpeed: Double, b: TrackInfo): String {
+        if (p.recipe in OctaveMix.RECIPES) return OctaveMix.tempoText(a, b, p.recipe)
         val from = (a.bpm * aSpeed).roundToInt()
         val to = (b.bpm * p.speedForB(a, b, aSpeed)).roundToInt()
         if (from == to && p.aSpeedRamp == null) return "same tempo"
@@ -1461,9 +1529,21 @@ class MixEngine(context: Context, private val scope: CoroutineScope) {
         )
     }
 
-    private fun frac(x: Double) = x - floor(x)
+    internal companion object {
+        private fun frac(x: Double) = x - floor(x)
 
-    private companion object {
+        /**
+         * How far B at [posB] is ahead of A's beat at [posA], in A's seconds. With B's beats [multiple] to
+         * one of A's, a whole beat of the slower song is compared, so every second fast beat must meet a slow one.
+         */
+        fun phaseOff(a: TrackInfo, posA: Double, b: TrackInfo, posB: Double, multiple: Double): Double {
+            val unitA = max(1.0, 1 / multiple)
+            val unitB = max(1.0, multiple)
+            var diff = frac((posB - b.downbeatSec) / b.beatSec / unitB) - frac((posA - a.downbeatSec) / a.beatSec / unitA)
+            if (diff >= 0.5) diff -= 1 else if (diff < -0.5) diff += 1
+            return diff * unitA * a.beatSec
+        }
+
         /** Mixes shown by the word they turn on. */
         val NAMES_ITS_WORD = setOf(Recipe.WORD_PLAY, Recipe.VOCAL_TEASE)
 

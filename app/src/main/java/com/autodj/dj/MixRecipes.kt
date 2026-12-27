@@ -91,6 +91,12 @@ enum class Recipe(
 
     /** The set opener only: one song's beat under another's voice, then that song's own beat (see [DoubleStart]). */
     DOUBLE_START("Double start", cut = false),
+
+    /** B at twice A's tempo, on its beat, each at its own speed; planned by [OctaveMix]. */
+    DOUBLE_TIME("Double-Time Mix", cut = false),
+
+    /** The same into a song at half A's tempo. */
+    HALF_TIME("Half-Time Mix", cut = false),
 }
 
 /** The loop a [Recipe.LOOP_MIX] repeats: 4 bars when the deck can hold them, else 2. */
@@ -280,6 +286,8 @@ object DecisionEngine {
         base[Recipe.WORD_PLAY] = Double.NEGATIVE_INFINITY
         // So is the vocal tease: the planner scores the line it finds against these.
         base[Recipe.VOCAL_TEASE] = Double.NEGATIVE_INFINITY
+        // The double-time and half-time mixes too: it takes two tempos an octave apart.
+        OctaveMix.RECIPES.forEach { base[it] = Double.NEGATIVE_INFINITY }
         // The Double start opens a set; it is never a mix between two songs.
         base[Recipe.DOUBLE_START] = Double.NEGATIVE_INFINITY
         // The regional drums are for music with a regional flavour (Indian, Latin, Arabic) only.
@@ -414,8 +422,8 @@ internal class RecipeBuilder(
     }
 
     private fun recipeFor(recipe: Recipe, mixBars: Int, rampBars: Int, rampTo: Double, drum: FxType, short: Boolean): Built = when (recipe) {
-        // Word play is timed by the planner, the vocal tease by [VocalTease] and the Double start by [DoubleStart]; here they are a clean cut.
-        Recipe.HARD_CUT, Recipe.WORD_PLAY, Recipe.VOCAL_TEASE, Recipe.DOUBLE_START -> hardCut()
+        // Word play is timed by the planner, the vocal tease by [VocalTease], the Double start by [DoubleStart] and the octave mixes by [OctaveMix]; here they are a clean cut.
+        Recipe.HARD_CUT, Recipe.WORD_PLAY, Recipe.VOCAL_TEASE, Recipe.DOUBLE_START, Recipe.DOUBLE_TIME, Recipe.HALF_TIME -> hardCut()
         Recipe.DROP_SWAP -> dropSwap()
         Recipe.BRAKE_STOP -> brakeStop()
         Recipe.DRUM_FILL_CUT -> drumFillCut(drum)

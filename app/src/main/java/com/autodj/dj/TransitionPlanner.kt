@@ -75,6 +75,11 @@ object TransitionPlanner {
     var teaseGates: List<Gate> = emptyList()
         private set
 
+    /** What the last double-time or half-time mix was judged on, for the log. */
+    @Volatile
+    var octaveGates: List<Gate> = emptyList()
+        private set
+
     /** Max time-stretch for a beat-matched overlap before it starts to sound wrong. */
     const val MAX_STRETCH = 0.08
 
@@ -117,6 +122,10 @@ object TransitionPlanner {
         exitAt: Int? = null,
         /** Only moves that overlap the songs: A keeps playing to the end of the mix. */
         blendOnly: Boolean = false,
+        /** How much more energy the set wants than A has, -1..1, for the double-time and half-time mixes. */
+        lift: Double = 0.0,
+        /** False once this song's double-time or half-time mix was called off. */
+        octave: Boolean = true,
     ): Transition {
         val family = styleFamily ?: b.genreFamily
         val multiple = tempoMultiple(a.bpm, b.bpm)
@@ -146,20 +155,29 @@ object TransitionPlanner {
             null
         }
         if (forced == Recipe.VOCAL_TEASE) tease?.transition?.let { return it }
+        // So does a mix into a song at twice or half the tempo.
+        val askedOctave = forced?.takeIf { it in OctaveMix.RECIPES }
+        octaveGates = emptyList()
+        val octaveMix = if (octave && exitAt == null && (forced == null || askedOctave != null)) {
+            OctaveMix.plan(a, aEntryBar, nowSec, b, mode, aPitchSemis, history, lift, askedOctave).also { octaveGates = it.gates }
+        } else {
+            null
+        }
+        if (askedOctave != null) octaveMix?.transition?.let { return it }
         // Ramp-ups stay short: the new song should arrive, not wait behind a long build.
         val rampBars = 4
         // An energy lift: B one or two steps up the wheel and no quieter. One step mixes as it
         // is; two steps clash in an overlap, so cuts (which play B unshifted) get a nudge, while a
         // blend still pitches B into A's key.
-        val lift = keyLift(a, aPitchSemis, b)
+        val keyLift = keyLift(a, aPitchSemis, b)
         val keysFit = keysFit(a, aPitchSemis, b)
         val ranked: List<Pair<Recipe, Double>> = if (forced != null) {
-            listOf((if (forced == Recipe.VOCAL_TEASE) Recipe.HARD_CUT else forced) to 0.0)
+            listOf((if (forced == Recipe.VOCAL_TEASE || askedOctave != null) Recipe.HARD_CUT else forced) to 0.0)
         } else if (unsure && !blendOnly) {
             listOf(Recipe.HARD_CUT to 0.0)
         } else {
             DecisionEngine.scores(a, b, beatmatched, speed, history, keysFit, mode, family)
-                .mapValues { (r, s) -> if (lift == 2 && r.cut) s + LIFT_CUT_BONUS else s }
+                .mapValues { (r, s) -> if (keyLift == 2 && r.cut) s + LIFT_CUT_BONUS else s }
                 .filterValues { it.isFinite() }
                 .filterKeys { !blendOnly || !it.cut }
                 .entries.sortedByDescending { it.value }
@@ -205,7 +223,8 @@ object TransitionPlanner {
         }
         // Variety: any style nearly as good as the best is fair game, so sets don't repeat one move.
         val top = options.maxOfOrNull { it.score }
-        if (tease?.transition != null && tease.score >= (top ?: Double.NEGATIVE_INFINITY) - VARIETY_MARGIN) return tease.transition
+        listOfNotNull(tease?.transition?.to(tease.score), octaveMix?.transition?.to(octaveMix.score)).maxByOrNull { it.second }
+            ?.takeIf { it.second >= (top ?: Double.NEGATIVE_INFINITY) - VARIETY_MARGIN }?.let { return it.first }
         val best = when {
             top == null -> null
             random == null -> options.maxBy { it.score }
@@ -245,7 +264,7 @@ object TransitionPlanner {
             c.entryBar != firstPhrase -> " into B's drop"
             else -> ""
         }
-        val keyText = if (lift > 0) " · key lift +$lift" else ""
+        val keyText = if (keyLift > 0) " · key lift +$keyLift" else ""
         val name = if (c.recipe == Recipe.DRUM_FILL_CUT) "${drum.label} fill cut" else c.recipe.label
         return Transition(
             recipe = c.recipe,
@@ -270,7 +289,7 @@ object TransitionPlanner {
         )
     }
 
-    private fun lastMixBar(a: TrackInfo) = min(floor((a.durationSec - 0.25 - a.downbeatSec) / a.barSec).toInt(), a.musicEndBar)
+    internal fun lastMixBar(a: TrackInfo) = min(floor((a.durationSec - 0.25 - a.downbeatSec) / a.barSec).toInt(), a.musicEndBar)
 
     /**
      * Play full song: A runs to its end and B blends in over its last bars. With no room to
@@ -436,7 +455,7 @@ object TransitionPlanner {
         return Camelot.distance(a.keyPc + aPitchSemis, a.keyMinor, b.keyPc, b.keyMinor) <= 1
     }
 
-    private const val KEY_CONFIDENT = 0.25f
+    internal const val KEY_CONFIDENT = 0.25f
 
     /** Bars over which A eases to B's tempo before a beat-matched move. */
     private const val EASE_BARS = 8

@@ -473,7 +473,7 @@ private fun UpNext(state: EngineState, artwork: Map<String, String>, modifier: M
                     Text(recipe, color = Glass.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false).clip(CircleShape).background(Glass.Ember).padding(horizontal = 8.dp, vertical = 2.dp))
                     Text(
-                        if (state.mixing) (if (state.doubleCue != null) "playing together" else "mixing now") else "in ${formatTime(state.secondsToMix ?: 0.0)}" + state.tempoChange?.let { " · $it" }.orEmpty(),
+                        if (state.mixing) (if (state.doubleCue != null) "playing together" else "mixing now") else "in ${formatTime(state.secondsToMix ?: 0.0)}" + state.tempoChange?.takeIf { state.octaveTempo == null }?.let { " · $it" }.orEmpty(),
                         color = Glass.EmberText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                     )
                 }
@@ -484,6 +484,7 @@ private fun UpNext(state: EngineState, artwork: Map<String, String>, modifier: M
                 listOf(displayTitle(next.title, next.artist), next.artist).filter { it.isNotBlank() }.joinToString(" · "),
                 color = Glass.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            state.octaveTempo?.let { Text(it, color = Glass.Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

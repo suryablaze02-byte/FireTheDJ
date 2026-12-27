@@ -49,6 +49,7 @@ The technical tour: how a track is understood, how the next track and the transi
 | Vocal swap | Beat-matched, keys fit, B has a sung phrase | A's vocal is cut (stereo centre above 180 Hz removed, bass kept) while B's vocal (centre only, 250 Hz–5 kHz) sings over A's beat for 8 bars; then the bass lines swap, B opens to full range and A fades. Trickster keeps it clean and shorter: B comes in unfiltered over A's beat for 4 bars, the bass lines swap, and A is gone 2 bars later |
 | Vocal carry | Smooth only: beat-matched, keys fit, A is singing, B has a quiet wordless intro | A's vocal alone sings over B's bass-less intro for 8 bars; then B's bass and full song come in under it as the voice fades over 8 more |
 | Vocal tease (`dj/VocalTease.kt`) | Tempos within 6% (Smooth 3%), keys fit, A has a sung line starting on the beat three bars before a phrase | The line loops alone twice (4 beats each), a third pass is halved to 2 beats, then A cuts and B comes in on the same instant, two beats before its kick |
+| Double-Time Mix, Half-Time Mix (`dj/OctaveMix.kt`) | B at twice or half A's tempo (within 2% in Smooth, 4% in Trickster), keys fit, a big section of B to start on | B starts on A's phrase with its bass down, both at 71%; after 8 bars of the slower song the bass lines swap and A fades over 2 more |
 | Double start | Opening a set: tempos within 4%, keys fit | 16 bars of A's beat alone (a stretch nobody sings on); B's voice alone over it for 16; then B's own beat and bass land under its voice and A fades over 8 |
 | Loop & ramp | Cross-genre / tempo gaps up to ±45% | A's bar is looped while the deck speeds up (key-locked) to B's tempo over 4–8 bars, the loop halving 1 bar → ½ beat under a rising high-pass; B drops on the loop's downbeat |
 
@@ -64,6 +65,17 @@ and favour cut-style transitions over long blends when the genre changes.
 - **How often:** scored against the other moves, not forced; not again for 6 mixes, and never between two songs by the same artist.
 
 Only one move owns a stretch of a song: a mix out first, then the drop's build, then a one-beat cut, then a hook replay, then the small phrase fills. The log line `vocal tease:` lists every condition with its value.
+
+### What a double-time mix really plays
+
+- **One beat, two speeds.** Every beat of the slow song meets every second beat of the fast one: phase lock compares a whole beat of the slower song. The pair is rarely an exact 2:1, so the outgoing song eases the last few percent beforehand with its key locked. The incoming song never leaves its own tempo.
+- **Drum & bass measured at 84–92 BPM** counts as double that: its kick pattern often reads at half speed.
+- **The start** is a phrase where B's energy jumps, not a detected kick drum. "Beat grids sure" is a yes or no from the tempo map; there is no finer confidence score.
+- **One singer at a time:** each quarter of the overlap is checked in both songs.
+- **How often:** not again for 6 mixes in Smooth, 3 in Trickster. A set that wants more energy favours double-time, one that wants less favours half-time.
+- **Called off** a beat before the start if B isn't playing or is more than 40 ms out: A plays on and another mix is planned to the same song. If the beats stay more than 40 ms apart for 3 seconds later on, B fades back out over a bar with its bass still down. From two bars before the bass swap it is seen through.
+
+The log line `double/half time:` lists its conditions for pairs at the right tempos.
 
 ## Effects (DSP)
 

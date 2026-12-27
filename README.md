@@ -51,6 +51,7 @@ bass swaps, echo-outs, filter sweeps, loop rolls, backspins, scratches, vocal sw
 - **Beat-matched transitions**: phrase-aligned exits and entries, tempo glide, key matching on the Camelot wheel (±2 semitones, key-locked).
 - **11 transition recipes**: bass-swap, phaser and flanger blends, filter and lo-fi fades, echo-out, gate build & drop, backspin, scratch cut, vocal swap, loop & ramp.
 - **Vocal tease**: a line of the singing loops alone, halves, then cuts to the next song two beats before its kick. When both songs sing the same word, it lands on that word.
+- **Double-Time and Half-Time Mix**: two songs at twice or half each other's tempo (87 → 174 BPM) play together on one beat, each at its own speed, then the basslines swap.
 - **Performs inside a track**: tempo pushes, loop-roll builds into drops, hook replays, a beat of silence before a big section.
 - **Smooth or Trickster mode**: clean blends, or scratches, brakes, echo throws, sirens and air horns all through the set.
 - **Songs join the set live**: tracks that finish analysing while a set plays are queued into it if they belong to the crate you picked.
